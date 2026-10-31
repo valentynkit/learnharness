@@ -76,11 +76,12 @@ service.
 Processes are spawned directly without a shell. Each has an empty temporary
 working directory; the system prompt and token-bearing MCP configuration are in
 a separate temporary directory, with files created in owner-only mode. Launch
-arguments select user settings only, disable hooks and slash commands, disable
+arguments select local settings only (user settings would load the user's
+global CLAUDE.md into every turn), disable hooks and slash commands, disable
 CLI session persistence and permission prompts, and restrict tools/MCP as above.
 These are integration boundaries, **not an OS sandbox, legal certification, or a
-blanket claim about provider-policy compliance**. User CLI settings and native
-authentication are intentionally retained. Provider terms and account limits still
+blanket claim about provider-policy compliance**. Native authentication is retained;
+user CLI settings are not. Provider terms and account limits still
 apply. CLI stderr is retained in a bounded buffer and logged on process close;
 server logs can therefore contain CLI diagnostic information.
 

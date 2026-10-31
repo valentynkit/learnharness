@@ -106,7 +106,8 @@ export function toClaudeArgs(input: ClaudeArgsInput): string[] {
 		"--mcp-config",
 		input.mcpConfigFile,
 		"--setting-sources",
-		"user",
+		// local, not user: user sources inject ~/.claude/CLAUDE.md into every tutor turn.
+		"local",
 		"--settings",
 		JSON.stringify({ disableAllHooks: true }),
 		"--disable-slash-commands",
