@@ -371,7 +371,18 @@ function createWindow(url) {
 		return { action: "deny" };
 	});
 
-	void win.loadURL(url);
+	void win.loadURL(url).catch(() => {});
+	// Dev: Electron and `next dev` start together, so the first load can find
+	// the port closed. Retry the main frame until the server answers (about
+	// a minute); packaged builds start their server before the window.
+	let devRetries = 0;
+	win.webContents.on("did-fail-load", (_event, code, _desc, failedUrl, isMainFrame) => {
+		if (!process.env.LH_DEV_URL || !isMainFrame || code === -3 || devRetries >= 120) return;
+		devRetries += 1;
+		setTimeout(() => {
+			if (!win.isDestroyed()) void win.loadURL(failedUrl || url).catch(() => {});
+		}, 500);
+	});
 	// Zoom truth reaches the renderer for EVERY load (reload, nav): the
 	// renderer's --lh-zoom must never go stale. The fallback catcher below
 	// covers ⌘= / layout variants the menu's ⌘Plus may not claim — menu-
