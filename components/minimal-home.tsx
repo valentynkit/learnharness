@@ -61,7 +61,7 @@ export function KnowledgeSummary({
 			<div className="h-4" aria-hidden="true" />
 			<div className="flex flex-col gap-1">
 				<p className="font-ui text-sm text-muted-foreground">
-					{teachSessions} {teachSessions === 1 ? "teaching session" : "teaching sessions"}
+					{teachSessions} {teachSessions === 1 ? "learn session" : "learn sessions"}
 				</p>
 				<p className="font-ui text-sm text-muted-foreground">
 					{practiceSessions} {practiceSessions === 1 ? "practice session" : "practice sessions"}

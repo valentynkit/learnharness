@@ -28,7 +28,7 @@ describe("TeachQueuePanel", () => {
 		assert.match(first!, /queued today/);
 		assert.ok(first!.indexOf("no formula") < first!.indexOf("gave the precondition"), "newest evidence first");
 		assert.match(first!, /Leaves the queue on Nov 29 unless new evidence comes in/);
-		assert.match(first!, /Start teaching/);
+		assert.match(first!, /Start learning/);
 		assert.match(second!, /data-open="false"/);
 		assert.match(second!, /Counting a whole run/);
 		assert.doesNotMatch(second!, /no sum/, "a closed row hides its evidence");
@@ -42,7 +42,7 @@ describe("TeachQueuePanel", () => {
 		];
 		const html = render({ chats });
 		assert.match(html, />Continue</);
-		assert.doesNotMatch(html, /Start teaching/);
+		assert.doesNotMatch(html, /Start learning/);
 		assert.match(html, /in progress/);
 	});
 

@@ -192,7 +192,7 @@ export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = 
 															focusRing,
 														)}
 													>
-														{chat ? "Continue" : "Start teaching"}
+														{chat ? "Continue" : "Start learning"}
 													</button>
 												</div>
 											</div>
