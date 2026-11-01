@@ -15,7 +15,7 @@ import { StatsBar } from "@/components/stats-bar";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { PathInput } from "@/components/path-input";
 import { SessionStarter } from "@/components/start-session";
-import { TeachQueueList, teachOpening, useTeachQueue } from "@/components/teach-queue";
+import { TeachQueuePanel, teachOpening, useTeachQueue } from "@/components/teach-queue";
 import type { TurnUsage } from "@/src/core";
 
 /**
@@ -221,13 +221,15 @@ export function Home({
 					    shows the pick HINT so the affordance is discoverable;
 					    teaching mode with nothing picked renders nothing. */}
 					{mode === "teach" && (
-						<TeachQueueList
-							topics={teachQueue}
-							onPick={(t) => {
+						<TeachQueuePanel
+							topics={teachQueue.topics}
+							chats={teachQueue.chats}
+							onStart={(t) => {
 								topicRef.current = teachOpening(t);
 								setTopic(topicRef.current);
 								start();
 							}}
+							onContinue={(id) => router.push(`/chat/${id}`)}
 						/>
 					)}
 					<ComposerActions

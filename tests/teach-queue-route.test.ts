@@ -12,11 +12,11 @@ const topics = async () => (await (await GET()).json() as { topics: unknown[] })
 
 it("serves the topics from teach-queue.json in the data dir, in file order", async () => {
 	fs.writeFileSync(path.join(root, "teach-queue.json"), JSON.stringify({ topics: [
-		{ id: "algo.b", title: "B", lane: "algorithms", evidence: ["e"], confident: true },
+		{ id: "algo.b", title: "B", lane: "algorithms", evidence: ["e"], confident: true, added: "2026-11-01", expires: "2026-11-29" },
 		{ id: "algo.a", title: "A", lane: "algorithms", evidence: [], confident: false },
 	] }));
 	assert.deepEqual(await topics(), [
-		{ id: "algo.b", title: "B", lane: "algorithms", evidence: ["e"], confident: true },
+		{ id: "algo.b", title: "B", lane: "algorithms", evidence: ["e"], confident: true, added: "2026-11-01", expires: "2026-11-29" },
 		{ id: "algo.a", title: "A", lane: "algorithms", evidence: [], confident: false },
 	]);
 });

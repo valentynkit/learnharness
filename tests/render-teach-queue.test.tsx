@@ -1,31 +1,80 @@
-/** Teach queue render tests: the home's queued-topic buttons (Teach mode). */
+/** Teach queue render tests: the home's queue panel above the Teach composer. */
 import React from "react";
 (globalThis as Record<string, unknown>).React = React;
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TeachQueueList, teachOpening } from "../components/teach-queue.tsx";
+import { TeachQueuePanel, queuedAgo, shortDate, teachChatFor, teachOpening, type TeachTopic } from "../components/teach-queue.tsx";
 
-const topics = [
-	{ id: "algo.loop-invariant-statement", title: "Stating a loop invariant", lane: "algorithms", evidence: ["quiz 10-31 item 3", "quiz 11-01 item 2"], confident: true },
-	{ id: "algo.whole-run-cost", title: "Counting a whole run", lane: "algorithms", evidence: ["quiz 10-31 item 1"], confident: false },
+const topics: TeachTopic[] = [
+	{ id: "algo.loop-invariant-statement", title: "Stating a loop invariant as a formula", lane: "algorithms",
+		evidence: ["quiz 10-31 item 3: gave the precondition", "quiz 11-01 item 2: no formula"], confident: true, added: "2026-11-01", expires: "2026-11-29" },
+	{ id: "algo.whole-run-cost-sum", title: "Counting a whole run", lane: "algorithms",
+		evidence: ["quiz 10-31 item 1: no sum"], confident: false, added: "2026-10-28", expires: "2026-11-25" },
 ];
+const render = (props: Partial<React.ComponentProps<typeof TeachQueuePanel>> = {}) =>
+	renderToStaticMarkup(<TeachQueuePanel topics={topics} today="2026-11-01" onStart={() => {}} onContinue={() => {}} {...props} />);
 
-describe("TeachQueueList", () => {
-	it("renders one button per topic, in order, with its evidence count", () => {
-		const html = renderToStaticMarkup(<TeachQueueList topics={topics} onPick={() => {}} />);
+describe("TeachQueuePanel", () => {
+	it("opens the first topic with its evidence newest first, its markers and a start button; the rest are one line", () => {
+		const html = render();
 		assert.match(html, /Up next to learn/);
-		assert.ok(html.indexOf("Stating a loop invariant") < html.indexOf("Counting a whole run"));
-		assert.equal(html.match(/data-testid="teach-queue-topic"/g)?.length, 2);
-		assert.match(html, /quiz 10-31 item 3/, "evidence rides the tooltip");
+		assert.match(html, /2 of 5/);
+		const [first, second] = html.split('data-testid="teach-queue-topic"').slice(1);
+		assert.match(first!, /data-open="true"/);
+		assert.match(first!, /Wrong at high confidence/);
+		assert.match(first!, /2 times/);
+		assert.match(first!, /queued today/);
+		assert.ok(first!.indexOf("no formula") < first!.indexOf("gave the precondition"), "newest evidence first");
+		assert.match(first!, /Leaves the queue on Nov 29 unless new evidence comes in/);
+		assert.match(first!, /Start teaching/);
+		assert.match(second!, /data-open="false"/);
+		assert.match(second!, /Counting a whole run/);
+		assert.doesNotMatch(second!, /no sum/, "a closed row hides its evidence");
+		assert.doesNotMatch(html, /[A-Z]{4,} [A-Z]{4,}/, "no all-caps labels");
+	});
+
+	it("shows Continue for a topic whose teaching chat exists, and in progress on a closed row", () => {
+		const chats = [
+			{ id: "c1", title: "teach algo.loop-invariant-statement: Stating a loop invariant as a formula", kind: "teach", createdAt: "2026-11-01T10:00:00Z" },
+			{ id: "c2", title: "teach algo.whole-run-cost-sum: Counting a whole run", kind: "teach", createdAt: "2026-11-01T11:00:00Z" },
+		];
+		const html = render({ chats });
+		assert.match(html, />Continue</);
+		assert.doesNotMatch(html, /Start teaching/);
+		assert.match(html, /in progress/);
+	});
+
+	it("collapsed: one line with the next title, no rows", () => {
+		const html = render({ initialCollapsed: true });
+		assert.match(html, /data-testid="teach-queue-peek"[^>]*>Stating a loop invariant as a formula/);
+		assert.doesNotMatch(html, /teach-queue-topic/);
+		assert.match(html, /aria-label="Show the queue"/);
 	});
 
 	it("renders nothing for an empty queue", () => {
-		assert.equal(renderToStaticMarkup(<TeachQueueList topics={[]} onPick={() => {}} />), "");
+		assert.equal(render({ topics: [] }), "");
+	});
+});
+
+describe("teach queue helpers", () => {
+	it("opening message, age, date", () => {
+		assert.equal(teachOpening(topics[0]!), "teach algo.loop-invariant-statement: Stating a loop invariant as a formula");
+		assert.equal(queuedAgo("2026-11-01", "2026-11-01"), "queued today");
+		assert.equal(queuedAgo("2026-10-31", "2026-11-01"), "queued yesterday");
+		assert.equal(queuedAgo("2026-10-28", "2026-11-01"), "queued 4 days ago");
+		assert.equal(shortDate("2026-11-29"), "Nov 29");
 	});
 
-	it("the opening message names the topic id and title", () => {
-		assert.equal(teachOpening(topics[0]!), "teach algo.loop-invariant-statement: Stating a loop invariant");
+	it("a chat started before the topic was queued, or a practice chat, is not its session", () => {
+		const t = topics[0]!;
+		const title = teachOpening(t);
+		assert.equal(teachChatFor(t, [{ id: "old", title, kind: "teach", createdAt: "2026-10-20T00:00:00Z" }]), undefined);
+		assert.equal(teachChatFor(t, [{ id: "p", title, kind: "practice", createdAt: "2026-11-01T00:00:00Z" }]), undefined);
+		assert.equal(teachChatFor(t, [
+			{ id: "a", title, kind: "teach", createdAt: "2026-11-01T08:00:00Z" },
+			{ id: "b", title, kind: "teach", createdAt: "2026-11-01T09:00:00Z" },
+		])?.id, "b");
 	});
 });

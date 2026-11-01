@@ -6,16 +6,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PATHS } from "@/config";
+import type { TeachTopic } from "@/components/teach-queue";
 
 export const dynamic = "force-dynamic";
-
-export interface TeachTopic {
-	id: string;
-	title: string;
-	lane: string;
-	evidence: string[];
-	confident: boolean;
-}
 
 function readTopics(): TeachTopic[] {
 	let raw: unknown;
@@ -34,6 +27,8 @@ function readTopics(): TeachTopic[] {
 				lane: typeof t.lane === "string" ? t.lane : "",
 				evidence: Array.isArray(t.evidence) ? t.evidence.filter((e): e is string => typeof e === "string") : [],
 				confident: t.confident === true,
+				...(typeof t.added === "string" ? { added: t.added } : {}),
+				...(typeof t.expires === "string" ? { expires: t.expires } : {}),
 			}]
 			: [],
 	);
