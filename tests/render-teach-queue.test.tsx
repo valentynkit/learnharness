@@ -9,9 +9,11 @@ import { TeachQueuePanel, queuedAgo, shortDate, teachChatFor, teachOpening, type
 
 const topics: TeachTopic[] = [
 	{ id: "algo.loop-invariant-statement", title: "Stating a loop invariant as a formula", lane: "algorithms",
-		evidence: ["quiz 10-31 item 3: gave the precondition", "quiz 11-01 item 2: no formula"], confident: true, added: "2026-11-01", expires: "2026-11-29" },
+		goal: "State the invariant as a formula before writing the loop",
+		evidence: [{ text: "quiz 10-31 item 3: gave the precondition", at: "2026-10-31" }, { text: "quiz 11-01 item 2: no formula", at: "2026-11-01", session: "chat_abc" }],
+		confident: true, added: "2026-11-01", newest: "2026-11-01" },
 	{ id: "algo.whole-run-cost-sum", title: "Counting a whole run", lane: "algorithms",
-		evidence: ["quiz 10-31 item 1: no sum"], confident: false, added: "2026-10-28", expires: "2026-11-25" },
+		evidence: [{ text: "quiz 10-31 item 1: no sum" }], confident: false, added: "2026-10-28" },
 ];
 const render = (props: Partial<React.ComponentProps<typeof TeachQueuePanel>> = {}) =>
 	renderToStaticMarkup(<TeachQueuePanel topics={topics} today="2026-11-01" onStart={() => {}} onContinue={() => {}} {...props} />);
@@ -20,14 +22,17 @@ describe("TeachQueuePanel", () => {
 	it("opens the first topic with its evidence newest first, its markers and a start button; the rest are one line", () => {
 		const html = render();
 		assert.match(html, /Up next to learn/);
-		assert.match(html, /2 of 5/);
+		assert.doesNotMatch(html, /2 of/, "no count");
+		assert.match(html, />View all</, "the full view is always one click away");
 		const [first, second] = html.split('data-testid="teach-queue-topic"').slice(1);
 		assert.match(first!, /data-open="true"/);
 		assert.match(first!, /Wrong at high confidence/);
 		assert.match(first!, /2 times/);
 		assert.match(first!, /queued today/);
 		assert.ok(first!.indexOf("no formula") < first!.indexOf("gave the precondition"), "newest evidence first");
-		assert.match(first!, /Leaves the queue on Nov 29 unless new evidence comes in/);
+		assert.match(first!, /State the invariant as a formula/);
+		assert.match(first!, /href="\/chat\/chat_abc"[^>]*>quiz 11-01 item 2: no formula/, "evidence with a session links to its chat");
+		assert.doesNotMatch(html, /Leaves the queue/);
 		assert.match(first!, /Start learning/);
 		assert.match(second!, /data-open="false"/);
 		assert.match(second!, /Counting a whole run/);
@@ -51,6 +56,18 @@ describe("TeachQueuePanel", () => {
 		assert.match(html, /data-testid="teach-queue-peek"[^>]*>Stating a loop invariant as a formula/);
 		assert.doesNotMatch(html, /teach-queue-topic/);
 		assert.match(html, /aria-label="Show the queue"/);
+	});
+
+	it("shows the top 5 and a View all link without a count when more are queued", () => {
+		const many = Array.from({ length: 8 }, (_, i) => ({ id: `algo.t${i}`, title: `Topic ${i}`, lane: "algorithms", evidence: [], confident: false }));
+		const html = render({ topics: many });
+		assert.equal(html.split('data-testid="teach-queue-topic"').length - 1, 5);
+		assert.doesNotMatch(html, /Topic 5/);
+		assert.match(html, />View all</);
+	});
+
+	it("offers View all when something is done, even for a short queue", () => {
+		assert.match(render({ done: [{ id: "algo.x", title: "X", how: "taught" }] }), />View all</);
 	});
 
 	it("renders nothing for an empty queue", () => {

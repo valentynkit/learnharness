@@ -229,6 +229,9 @@ export function Home({
 					<TeachQueuePanel
 						topics={teachQueue.topics}
 						chats={teachQueue.chats}
+						done={teachQueue.done}
+						write={teachQueue.write}
+						readOnly={teachQueue.readOnly}
 						onStart={(t) => {
 							topicRef.current = teachOpening(t);
 							setTopic(topicRef.current);

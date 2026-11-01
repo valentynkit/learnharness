@@ -1,9 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CONFIDENCE_COLORS } from "@/components/confidence-rail";
+import { TeachQueueOverlay } from "@/components/teach-queue-overlay";
+
+/** One line of evidence behind a queued topic. */
+export interface TeachEvidence {
+	text: string;
+	/** ISO date. */
+	at?: string;
+	/** The chat the evidence came from. */
+	session?: string;
+}
 
 /** A topic an outside tool queued for teaching (GET /api/teach-queue). */
 export interface TeachTopic {
@@ -11,12 +22,39 @@ export interface TeachTopic {
 	title: string;
 	lane: string;
 	/** Oldest first, as queued. */
-	evidence: string[];
+	evidence: TeachEvidence[];
 	confident: boolean;
+	goal?: string;
+	/** practice, weekly or you. */
+	origin?: string;
+	/** Newest evidence is older than 28 days. */
+	stale?: boolean;
 	/** ISO dates. */
 	added?: string;
-	expires?: string;
+	newest?: string;
 }
+
+/** A topic that left the queue by a decision. */
+export interface DoneTopic {
+	id: string;
+	title: string;
+	how: "taught" | "dropped" | "merged";
+	reason?: string;
+	/** ISO date. */
+	at?: string;
+	into?: string;
+}
+
+/** One edit the POST route accepts. */
+export type QueueAction =
+	| { action: "move"; id: string; to: number }
+	| { action: "edit"; id: string; title?: string; goal?: string }
+	| { action: "drop"; id: string; reason?: string }
+	| { action: "restore"; id: string };
+
+/** The read-only sentinel `write` returns when the app was not started with a queue command. */
+export const READ_ONLY = "read-only";
+
 
 /** The chat fields the queue reads to find a topic's open session. */
 export interface QueueChat {
@@ -62,23 +100,67 @@ function localToday(): string {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** The queue and the chats it links to, read once per home visit. */
-export function useTeachQueue(): { topics: TeachTopic[]; chats: QueueChat[] } {
-	const [state, setState] = useState<{ topics: TeachTopic[]; chats: QueueChat[] }>({ topics: [], chats: [] });
-	useEffect(() => {
-		let live = true;
+/** The queue and the chats it links to, read once per home visit; `write` applies one edit and returns an error message or null. */
+export function useTeachQueue() {
+	const [state, setState] = useState<{ topics: TeachTopic[]; done: DoneTopic[]; chats: QueueChat[] }>({ topics: [], done: [], chats: [] });
+	const [readOnly, setReadOnly] = useState(false);
+	const live = useRef(true);
+	const reload = useCallback(async () => {
 		const json = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-		void Promise.all([json("/api/teach-queue"), json("/api/chats")]).then(([q, c]) => {
-			if (live) setState({ topics: (q as { topics?: TeachTopic[] }).topics ?? [], chats: (c as { chats?: QueueChat[] }).chats ?? [] });
-		});
-		return () => {
-			live = false;
-		};
+		const [q, c] = await Promise.all([json("/api/teach-queue"), json("/api/chats")]);
+		if (!live.current) return;
+		const queue = q as { topics?: TeachTopic[]; done?: DoneTopic[] };
+		setState({ topics: queue.topics ?? [], done: queue.done ?? [], chats: (c as { chats?: QueueChat[] }).chats ?? [] });
 	}, []);
-	return state;
+	useEffect(() => {
+		live.current = true;
+		void reload();
+		return () => {
+			live.current = false;
+		};
+	}, [reload]);
+	const write = useCallback(async (action: QueueAction): Promise<string | null> => {
+		try {
+			const res = await fetch("/api/teach-queue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) });
+			const body = (await res.json().catch(() => ({}))) as { topics?: TeachTopic[]; done?: DoneTopic[]; error?: string };
+			if (res.status === 501) {
+				setReadOnly(true);
+				return READ_ONLY;
+			}
+			if (!res.ok) return body.error || "Could not save the change.";
+			if (live.current) setState((s) => ({ ...s, topics: body.topics ?? [], done: body.done ?? [] }));
+			return null;
+		} catch {
+			return "Could not reach the app.";
+		}
+	}, []);
+	return { ...state, readOnly, reload, write };
 }
 
-function WrongDot({ label }: { label?: string }) {
+/** Evidence lines, newest first; a line with a session links to its chat. */
+export function EvidenceList({ evidence, className }: { evidence: readonly TeachEvidence[]; className?: string }) {
+	return (
+		<ul className={cn("space-y-1", className)}>
+			{[...evidence].reverse().map((e, k) => (
+				<li key={k} className="font-prose text-[13px] leading-relaxed text-foreground/80">
+					{e.session ? (
+						<Link
+							href={`/chat/${e.session}`}
+							className="rounded-sm underline decoration-border underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
+						>
+							{e.text}
+						</Link>
+					) : (
+						e.text
+					)}
+					{e.at && <span className="ml-2 font-ui text-[11px] text-muted-foreground">{shortDate(e.at)}</span>}
+				</li>
+			))}
+		</ul>
+	);
+}
+
+export function WrongDot({ label }: { label?: string }) {
 	return (
 		<span className="inline-flex items-center gap-1.5">
 			<span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: WRONG_DOT }} />
@@ -93,6 +175,13 @@ export interface TeachQueuePanelProps {
 	/** Local date, ISO; injectable for tests. */
 	today?: string;
 	initialCollapsed?: boolean;
+	/** Closed topics for the full view's Done tab. */
+	done?: readonly DoneTopic[];
+	/** Applies one edit; resolves to an error message or null. Absent means read-only. */
+	write?: (action: QueueAction) => Promise<string | null>;
+	readOnly?: boolean;
+	/** Render the full view open (tests). */
+	initialOverlayOpen?: boolean;
 	onStart: (topic: TeachTopic) => void;
 	onContinue: (chatId: string) => void;
 }
@@ -101,7 +190,9 @@ export interface TeachQueuePanelProps {
  * The teach queue above the Teach composer: the next topic open with its
  * evidence and a start button, the rest one line each in queue order.
  */
-export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = false, onStart, onContinue }: TeachQueuePanelProps) {
+export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = false, done = [], write, readOnly = false, initialOverlayOpen = false, onStart, onContinue }: TeachQueuePanelProps) {
+	const [overlayOpen, setOverlayOpen] = useState(initialOverlayOpen);
+	const viewAllRef = useRef<HTMLButtonElement>(null);
 	const [collapsed, setCollapsed] = useState(initialCollapsed);
 	const [openId, setOpenId] = useState<string | null>(null);
 	const [day, setDay] = useState(today ?? "");
@@ -120,7 +211,8 @@ export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = 
 			localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
 		} catch {}
 	};
-	const shownId = openId && topics.some((t) => t.id === openId) ? openId : topics[0]!.id;
+	const shown = topics.slice(0, CAP);
+	const shownId = openId && shown.some((t) => t.id === openId) ? openId : topics[0]!.id;
 	const focusRing = "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 	return (
@@ -136,9 +228,15 @@ export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = 
 						{topics[0]!.title}
 					</span>
 				)}
-				<span className="ml-auto shrink-0 tabular-nums">
-					{topics.length} of {CAP}
-				</span>
+				<button
+					ref={viewAllRef}
+					type="button"
+					data-testid="teach-queue-view-all"
+					onClick={() => setOverlayOpen(true)}
+					className={cn("ml-auto h-6 shrink-0 rounded-md px-2 underline decoration-border underline-offset-2 transition-colors hover:bg-accent hover:text-foreground", focusRing)}
+				>
+					View all
+				</button>
 				<button
 					type="button"
 					onClick={toggle}
@@ -152,7 +250,7 @@ export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = 
 
 			{!collapsed && (
 				<ol className="max-h-[45vh] overflow-y-auto">
-					{topics.map((t, i) => {
+					{shown.map((t, i) => {
 						const chat = teachChatFor(t, chats);
 						const open = t.id === shownId;
 						const count = t.evidence.length;
@@ -170,18 +268,10 @@ export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = 
 													{t.lane && <span>{t.lane}</span>}
 													{queuedAgo(t.added, day) && <span>{queuedAgo(t.added, day)}</span>}
 												</div>
+												{t.goal && <p className="mt-1.5 font-prose text-[13px] leading-snug text-foreground/80">{t.goal}</p>}
 												<p className="mt-3 font-ui text-[11px] text-muted-foreground">Why it&apos;s queued</p>
-												<ul className="mt-1 space-y-1">
-													{[...t.evidence].reverse().map((e, k) => (
-														<li key={k} className="font-prose text-[13px] leading-relaxed text-foreground/80">
-															{e}
-														</li>
-													))}
-												</ul>
-												<div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-													<span className="font-ui text-[11px] text-muted-foreground">
-														{t.expires ? `Leaves the queue on ${shortDate(t.expires)} unless new evidence comes in` : ""}
-													</span>
+												<EvidenceList evidence={t.evidence} className="mt-1" />
+												<div className="mt-3 flex flex-wrap items-center justify-end gap-2">
 													<button
 														type="button"
 														data-testid="teach-queue-start"
@@ -218,6 +308,20 @@ export function TeachQueuePanel({ topics, chats = [], today, initialCollapsed = 
 					})}
 				</ol>
 			)}
+			<TeachQueueOverlay
+				open={overlayOpen}
+				topics={topics}
+				done={done}
+				chats={chats}
+				today={day}
+				write={readOnly ? undefined : write}
+				onStart={onStart}
+				onContinue={onContinue}
+				onClose={() => {
+					setOverlayOpen(false);
+					viewAllRef.current?.focus();
+				}}
+			/>
 		</section>
 	);
 }
