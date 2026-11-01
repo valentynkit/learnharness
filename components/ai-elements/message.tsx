@@ -390,16 +390,19 @@ export const MessageResponse = memo(
   },
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
-    nextProps.isAnimating === prevProps.isAnimating
+    nextProps.isAnimating === prevProps.isAnimating &&
+    nextProps.parseIncompleteMarkdown === prevProps.parseIncompleteMarkdown
 );
 
 MessageResponse.displayName = "MessageResponse";
 
 /** Recovery is a tool-text presentation concern, not a shape/answer-data
- * transform. Ordinary assistant/user prose keeps MessageResponse unchanged. */
+ * transform. Ordinary assistant/user prose keeps MessageResponse unchanged.
+ * Tool text is complete when shown, so Streamdown's streaming repair stays
+ * off: it reads the `[` in interval math like `[0, i)` as an unclosed link. */
 export function ToolContentResponse({ children, ...props }: MessageResponseProps) {
   return (
-    <MessageResponse {...props}>
+    <MessageResponse parseIncompleteMarkdown={false} {...props}>
       {typeof children === "string" ? repairMathForDisplay(children) : children}
     </MessageResponse>
   );

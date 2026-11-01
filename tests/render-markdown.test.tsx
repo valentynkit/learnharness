@@ -13,7 +13,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MessageResponse } from "../components/ai-elements/message.tsx";
+import { MessageResponse, ToolContentResponse } from "../components/ai-elements/message.tsx";
 import { MermaidError } from "../components/mermaid-error.tsx";
 import { transformMathDelimiters, healOverescapedCommands } from "../src/core/math-delims.ts";
 
@@ -444,3 +444,23 @@ describe("over-escaped command heal — doubled backslashes in tool args (owner 
 	});
 });
 
+
+describe("incomplete-markdown repair runs only on text still streaming", () => {
+	// The stored quiz option behind the 2026-11-01 screenshot (chat_mvxt5pee).
+	const interval = "$\\text{cnt} = $ number of $j \\in [0, i)$ with $a[j] > 0$";
+
+	it("tool cards never append the incomplete-link placeholder", () => {
+		const html = renderToStaticMarkup(<ToolContentResponse>{interval}</ToolContentResponse>);
+		assert.ok(!html.includes("streamdown:incomplete-link"), html);
+	});
+
+	it("finished prose never appends the incomplete-link placeholder", () => {
+		const html = renderToStaticMarkup(<MessageResponse parseIncompleteMarkdown={false}>{interval}</MessageResponse>);
+		assert.ok(!html.includes("streamdown:incomplete-link"), html);
+	});
+
+	it("streaming prose still closes an unfinished emphasis", () => {
+		const html = renderToStaticMarkup(<MessageResponse parseIncompleteMarkdown>{"a **bold"}</MessageResponse>);
+		assert.ok(html.includes("<strong"), html);
+	});
+});

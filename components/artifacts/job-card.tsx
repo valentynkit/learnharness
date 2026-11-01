@@ -56,7 +56,7 @@ export function PdfBriefCard({ output }: { output: unknown }) {
 				{failed && <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-500">failed</span>}
 			</div>
 			<div className="text-sm [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
-				<MessageResponse>{result.brief}</MessageResponse>
+				<MessageResponse parseIncompleteMarkdown={false}>{result.brief}</MessageResponse>
 			</div>
 			{!failed && readList.length > 0 && (
 				<div className="mt-3 border-t pt-2 text-xs text-muted-foreground">
@@ -93,7 +93,7 @@ export function ResearchBriefCard({ output }: { output: unknown }) {
 				{failed && <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-red-500">failed</span>}
 			</div>
 			<div className="text-sm [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
-				<MessageResponse>{result.brief}</MessageResponse>
+				<MessageResponse parseIncompleteMarkdown={false}>{result.brief}</MessageResponse>
 			</div>
 			{result.sources.length > 0 && (
 				<div className="mt-3 border-t pt-2">

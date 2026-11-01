@@ -72,7 +72,13 @@ for (const [name, surface] of Object.entries(surfaces)) describe(`streaming math
 		assert.equal(complete.body.textContent, "before bold TAIL");
 	});
 
-	it("keeps the other incomplete-Markdown repairs", () => {
+	// Tool cards mount only on complete arguments, so the streaming repair is
+	// off there; streaming surfaces keep it.
+	if (name === "tool") it("leaves complete tool text unrepaired", () => {
+		const link = documentFor(surface("[partial TAIL"));
+		assert.equal(link.body.textContent, "[partial TAIL");
+	});
+	else it("keeps the other incomplete-Markdown repairs", () => {
 		const bold = documentFor(surface("**bold TAIL"));
 		assert.equal(bold.querySelector("strong")?.textContent, "bold TAIL");
 		const link = documentFor(surface("[partial TAIL"));
