@@ -15,6 +15,7 @@ import { StatsBar } from "@/components/stats-bar";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { PathInput } from "@/components/path-input";
 import { SessionStarter } from "@/components/start-session";
+import { TeachQueueList, teachOpening, useTeachQueue } from "@/components/teach-queue";
 import type { TurnUsage } from "@/src/core";
 
 /**
@@ -96,6 +97,7 @@ export function Home({
 	const [chainSelectOpen, setChainSelectOpen] = useState(false);
 	// The chain table is CONTROLLED off this id set (the lifted pick).
 	const pickedIds = useMemo(() => new Set(practiceProps.map((p) => p.id)), [practiceProps]);
+	const teachQueue = useTeachQueue();
 
 	/* FINISH DICTATION FIRST (owner, 2026-10-01): Enter may arrive while a
 	 * run is live with the topic still deferred in the run's buffer — stop
@@ -218,6 +220,16 @@ export function Home({
 					    send consumes it). Practice mode with nothing picked
 					    shows the pick HINT so the affordance is discoverable;
 					    teaching mode with nothing picked renders nothing. */}
+					{mode === "teach" && (
+						<TeachQueueList
+							topics={teachQueue}
+							onPick={(t) => {
+								topicRef.current = teachOpening(t);
+								setTopic(topicRef.current);
+								start();
+							}}
+						/>
+					)}
 					<ComposerActions
 						picker={(practiceProps.length > 0 || mode === "practice") && (
 							<NodePickerControl
