@@ -149,10 +149,20 @@ describe("SessionRow practice badge (practice sessions, 2026-10-04)", () => {
 		assert.match(html, /aria-label="Practice session"/);
 	});
 
-	it("a teaching row carries neither", () => {
-		const html = render(item({}));
-		assert.doesNotMatch(html, /Practice session/);
-		assert.doesNotMatch(html, /Practicing…/);
+	it("a practice row's icon carries a title; a teach row shows the book icon, not the dumbbell", () => {
+		const practice = render(item({ kind: "practice" }));
+		assert.match(practice, /title="Practice"/);
+		assert.match(practice, /lucide-dumbbell/);
+		const teach = render(item({}));
+		assert.match(teach, /aria-label="Learn session"/);
+		assert.match(teach, /title="Learn"/);
+		assert.match(teach, /lucide-book-open/);
+		assert.doesNotMatch(teach, /Practice session|lucide-dumbbell|Practicing…/);
+	});
+
+	it("a row with no kind reads as a Learn session", () => {
+		const html = render(item({ kind: undefined }));
+		assert.match(html, /aria-label="Learn session"/);
 	});
 
 	it("busy teaching rows say the same unified Working", () => {

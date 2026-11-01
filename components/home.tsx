@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CornerDownLeftIcon, DumbbellIcon } from "lucide-react";
+import { BookOpenIcon, CornerDownLeftIcon, DumbbellIcon } from "lucide-react";
 import { GraphView } from "@/components/graph-view";
 import { MinimalHome } from "@/components/minimal-home";
 import { SetupDialog } from "@/components/setup-dialog";
@@ -16,6 +16,7 @@ import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { PathInput } from "@/components/path-input";
 import { SessionStarter } from "@/components/start-session";
 import { TeachQueuePanel, teachOpening, useTeachQueue } from "@/components/teach-queue";
+import { SESSION_TYPE_LABEL, readLastSessionType, rememberSessionType } from "@/components/session-type";
 import type { TurnUsage } from "@/src/core";
 
 /**
@@ -93,6 +94,10 @@ export function Home({
 	 *  the composer opens the picker; the picks seed the opening prompt).
 	 *  Not enforcing any input format — the picks are a convenience. */
 	const [mode, setMode] = useState<"teach" | "practice">("teach");
+	// The chip starts on ?mode=practice (old /chat/new links) or the last session's type.
+	useEffect(() => {
+		setMode(new URLSearchParams(window.location.search).get("mode") === "practice" ? "practice" : readLastSessionType());
+	}, []);
 	const [practiceProps, setPracticeProps] = useState<{ id: string; name: string; statement: string }[]>([]);
 	const [chainSelectOpen, setChainSelectOpen] = useState(false);
 	// The chain table is CONTROLLED off this id set (the lifted pick).
@@ -104,14 +109,14 @@ export function Home({
 	 * the run, let the last finals land, THEN read the REF mirror (not the
 	 * state closure) and run. Applies before the setup/key guards too, so
 	 * an intercepted draft is the complete one. */
-	const start = () => {
+	const start = (kind: "teach" | "practice" = mode) => {
 		if (!dictation.active) {
-			void begin();
+			void begin(kind);
 			return;
 		}
-		void dictation.finish().then(() => begin());
+		void dictation.finish().then(() => begin(kind));
 	};
-	const begin = async () => {
+	const begin = async (kind: "teach" | "practice") => {
 		const t = topicRef.current.trim();
 		if (!t || startingRef.current) return;
 		// Unconfigured: the send INTERCEPTS into the setup flow (the draft
@@ -147,9 +152,10 @@ export function Home({
 			// chains among them); the prompt stays the learner's own words.
 			const target = await starterRef.current.start({
 				title: t,
-				...(mode === "practice" ? { kind: "practice" } : {}),
+				...(kind === "practice" ? { kind: "practice" } : {}),
 				...(practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong));
+			rememberSessionType(kind);
 			router.push(target);
 		} catch {
 			startingRef.current = false;
@@ -220,18 +226,16 @@ export function Home({
 					    send consumes it). Practice mode with nothing picked
 					    shows the pick HINT so the affordance is discoverable;
 					    teaching mode with nothing picked renders nothing. */}
-					{mode === "teach" && (
-						<TeachQueuePanel
-							topics={teachQueue.topics}
-							chats={teachQueue.chats}
-							onStart={(t) => {
-								topicRef.current = teachOpening(t);
-								setTopic(topicRef.current);
-								start();
-							}}
-							onContinue={(id) => router.push(`/chat/${id}`)}
-						/>
-					)}
+					<TeachQueuePanel
+						topics={teachQueue.topics}
+						chats={teachQueue.chats}
+						onStart={(t) => {
+							topicRef.current = teachOpening(t);
+							setTopic(topicRef.current);
+							start("teach");
+						}}
+						onContinue={(id) => router.push(`/chat/${id}`)}
+					/>
 					<ComposerActions
 						picker={(practiceProps.length > 0 || mode === "practice") && (
 							<NodePickerControl
@@ -263,6 +267,30 @@ export function Home({
 						void start();
 					}}
 				>
+					<div
+						role="radiogroup"
+						aria-label="Session type"
+						data-testid="session-type-chip"
+						className="flex h-10 shrink-0 items-center gap-0.5 rounded-[10px] border border-border/60 bg-background p-0.5"
+					>
+						{(["teach", "practice"] as const).map((m) => (
+							<button
+								key={m}
+								type="button"
+								role="radio"
+								aria-checked={mode === m}
+								data-testid={`session-type-${m}`}
+								onClick={() => setMode(m)}
+								className={
+									"flex h-full items-center gap-1.5 rounded-[8px] px-2.5 font-ui text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring " +
+									(mode === m ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")
+								}
+							>
+								{m === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3.5" /> : <BookOpenIcon aria-hidden="true" className="size-3.5" />}
+								{SESSION_TYPE_LABEL[m]}
+							</button>
+						))}
+					</div>
 					<PathInput
 						ref={topicInputRef}
 						value={topic}
@@ -308,27 +336,6 @@ export function Home({
 					<StatsBar
 						dictationSlot={<DictationBar dictation={dictation} />}
 						turns={[] as TurnUsage[]}
-						leadingSlot={
-							<div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-background p-0.5" data-testid="home-mode-switch">
-								{(["teach", "practice"] as const).map((m) => (
-									<button
-										key={m}
-										type="button"
-										data-testid={`home-mode-${m}`}
-										onClick={() => setMode(m)}
-										className={
-											"flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] uppercase tracking-wider transition-colors " +
-											(mode === m
-												? "bg-accent text-foreground"
-												: "text-muted-foreground hover:text-foreground")
-										}
-									>
-										{m === "practice" ? <DumbbellIcon aria-hidden="true" className="size-3" /> : null}
-										{m === "teach" ? "Teach" : "Practice"}
-									</button>
-								))}
-							</div>
-						}
 					/>
 				</div>
 			</div>

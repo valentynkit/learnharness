@@ -84,7 +84,7 @@ export function appearanceVars(a: ReturnType<typeof resolveAppearance>): Record<
 	// inputs, and session titles all read it, so one setProperty moves them.
 	vars["--lh-prose-size"] = `${a.proseFontSize}px`;
 	// Session names: CMU Serif by default; the toggle swaps the title font
-	// to the prose family — covers chat.tsx + new-session.tsx titles with
+	// to the prose family — covers chat.tsx and home titles with
 	// zero component edits (they use the .font-title utility).
 	if (!a.sessionNameSerif) vars["--font-title"] = "var(--font-prose)";
 	// Markdown rendering: heading weight + the emphasis inks (the vars

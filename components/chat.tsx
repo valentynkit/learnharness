@@ -52,7 +52,8 @@ import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, BookOpenIcon, DumbbellIcon, WaypointsIcon } from "lucide-react";
+import { SESSION_TYPE_LABEL, rememberSessionType } from "@/components/session-type";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
@@ -1127,6 +1128,11 @@ export function Chat({
 		[],
 	);
 
+	// The home composer chip starts on the type of the last session opened.
+	useEffect(() => {
+		rememberSessionType(kind === "practice" ? "practice" : "teach");
+	}, [chatId, kind]);
+
 	// ── Server-initiated turn discovery (push-architecture S3, 2026-10-02) ──
 	// Every turn THIS chat runs is announced on the events channel — the
 	// probe→teach handoff, a job wake, another tab's send, the
@@ -1381,21 +1387,17 @@ export function Chat({
 				    practice never extracts, so an ever-filling ring with no
 				    run behind it would lie. */}
 					{kind !== "practice" && <CoverageRing chatId={chatId} refreshKey={coverageTick} />}
-					{/* Practice sessions: no phase arc — a quiet Practice tag
-					    instead of the phase chip. */}
-					{kind === "practice" ? (
-						<span
-							data-testid="phase-chip"
-							data-phase="practice"
-							aria-hidden="true"
-							className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
-						>
-							<DumbbellIcon className="size-3" />
-							Practice
-						</span>
-					) : (
-						<PhaseChip phase={phases.at(-1) ?? "probe"} />
-					)}
+					{/* The session type is a fixed label; practice has no phase arc. */}
+					<span
+						data-testid="session-type"
+						data-type={kind === "practice" ? "practice" : "teach"}
+						aria-hidden="true"
+						className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
+					>
+						{kind === "practice" ? <DumbbellIcon className="size-3" /> : <BookOpenIcon className="size-3" />}
+						{SESSION_TYPE_LABEL[kind === "practice" ? "practice" : "teach"]}
+					</span>
+					{kind !== "practice" && <PhaseChip phase={phases.at(-1) ?? "probe"} />}
 				</TopBar>
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />
