@@ -497,9 +497,19 @@ describe("artifact chrome — scrollbar, invert toggles, downloads (release poli
 		assert.match(html, /scrolling="no"/, "no internal scrollbar — the wheel chains to the session");
 		assert.match(html, /toggle-invert-demo-brightness/, "the invert switch (house Toggle)");
 		assert.match(html, /data-testid="demo-download"/);
-		assert.ok(!html.includes("hue-rotate"), "inversion is OFF by default — a manual toggle only");
+		assert.ok(html.includes("hue-rotate"), "inversion is ON by default: demos sit dark in the dark app");
 		assert.match(html, /interactive demo/, "the kind label lives in the caption header");
 		assert.match(html, /Wave interference/, "the title rides beside the kind label");
+	});
+
+	it("demo iframe: a saved invert-off choice wins over the dark default", () => {
+		const steer = buildSubagentSteer(
+			{ id: "jd4", kind: "demo", toolCallId: "cd4" },
+			{ title: "Wave interference", html: DEMO_HTML, tested: true },
+		);
+		const [saved] = setSteerUiInverted([steer], steer.id, false);
+		const html = renderToStaticMarkup(<SubagentSteerCard message={projectNative([saved!])[0] as never} />);
+		assert.ok(!html.includes("hue-rotate"));
 	});
 
 	it("figure card: invert + download buttons; NO fullscreen button without a chat page (the context is null there)", () => {

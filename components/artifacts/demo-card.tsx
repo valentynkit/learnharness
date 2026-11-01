@@ -90,11 +90,12 @@ export function DemoCard({ part }: ArtifactPartProps) {
 
 /** The demo artifact — exported: the steer card renders the delivered
  *  result. `messageId` + `initialInverted` carry the PERSISTED invert
- *  switch (details.ui.inverted via the artifact-ui route, owner 2026-10-07). */
+ *  switch (details.ui.inverted via the artifact-ui route, owner 2026-10-07).
+ *  Demos start inverted to sit dark in the dark app; a saved choice wins. */
 export function DemoOutputCard({
 	output,
 	messageId,
-	initialInverted = false,
+	initialInverted = true,
 }: {
 	output: unknown;
 	messageId?: string;
@@ -129,7 +130,7 @@ function DemoFrame({
 	title,
 	html,
 	messageId,
-	initialInverted = false,
+	initialInverted = true,
 }: {
 	title: string;
 	html: string;
