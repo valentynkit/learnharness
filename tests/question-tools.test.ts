@@ -473,3 +473,18 @@ describe("tool descriptions carry mechanics only, no question-craft", () => {
 		assert.ok(shared.includes("TRANSCRIBED SPEECH"), "the dictation-leniency note lives here");
 	});
 });
+
+describe("double-escaped text is returned to the model to resend", () => {
+	const doubled = "Loop:\\n\\n```rust\\nlet mut cnt = 0;\\n```\\n\\nWhich holds?";
+
+	it("probe quiz rejects a double-escaped question and names the field", async () => {
+		const res = await boundaryParse(probeQuizTool, { ...validQuiz, question: doubled });
+		assert.equal(res.success, false);
+		assert.ok(problemLines(res.error).some((p) => p.startsWith("question ")), problemLines(res.error).join("\n"));
+	});
+
+	it("probe quiz accepts the same question with real line breaks", async () => {
+		const res = await boundaryParse(probeQuizTool, { ...validQuiz, question: doubled.replaceAll("\\n", "\n") });
+		assert.equal(res.success, true);
+	});
+});

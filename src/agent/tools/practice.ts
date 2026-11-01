@@ -26,6 +26,7 @@ import { proberGraphTools, type GraphToolContext } from "./graph.ts";
 import { activeProblemOf } from "../../core/native-messages.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
+import { doubleEscapeProblems } from "../../core/double-escape.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
 import { probeQuizTool } from "../tools.ts";
 
@@ -140,6 +141,8 @@ export function problemTool(
 					"a problem is already active — call conclude on it before posing the next one",
 				]);
 			}
+			const escapeProblems = doubleEscapeProblems(input);
+			if (escapeProblems.length > 0) return invalidInputResult("problem", escapeProblems);
 			// TARGET VALIDATION (owner round 9, round 12): against the WHOLE
 			// graph, and ONLY when targets are present — absent means an
 			// untagged problem (topic sessions, owner round 12), which poses
@@ -210,10 +213,12 @@ export function concludeTool(gate: PracticeGate): AgentTool<typeof concludeInput
 		parameters: concludeInputObject,
 		prepareArguments: (args: unknown) => healEncodedArguments(args, concludeInputObject) as never,
 		executionMode: "sequential",
-		execute: async (_toolCallId, _input) => {
+		execute: async (_toolCallId, input) => {
 			if (!gate.problemActive) {
 				return invalidInputResult("conclude", ["no active problem to conclude — pose one first"]);
 			}
+			const escapeProblems = doubleEscapeProblems(input);
+			if (escapeProblems.length > 0) return invalidInputResult("conclude", escapeProblems);
 			gate.problemActive = false;
 			return concludeResult();
 		},
