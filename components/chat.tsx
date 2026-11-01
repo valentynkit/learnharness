@@ -756,8 +756,9 @@ export function Chat({
 
 	/* THE PRACTICE PAUSE (owner round 16): between problems — practice
 	 * kind, nothing active, nothing in flight, and at least one problem
-	 * has ever been posed (the fresh session's opening turn is owed, not
-	 * the move-on). Enter-on-empty and the Next chip both key on it. */
+	 * or multiple-choice probe has ever been posed (the fresh session's
+	 * opening turn is owed, not the move-on). Enter-on-empty and the Next
+	 * chip both key on it. */
 	const nextReady =
 		kind === "practice" &&
 		!pending &&
@@ -768,7 +769,7 @@ export function Chat({
 			(m) => (m as { role?: string }).role === "assistant" &&
 				Array.isArray((m as { content?: unknown[] }).content) &&
 				(m as { content: Array<{ type?: string; name?: string }> }).content.some(
-					(b) => b.type === "toolCall" && b.name === "problem",
+					(b) => b.type === "toolCall" && (b.name === "problem" || b.name === "probe"),
 				),
 		);
 	const sendNext = useCallback(() => {
