@@ -25,6 +25,41 @@ import type { TurnUsage } from "@/src/core";
  * under the header and the new-session dock, both of which float over it
  * with no gradient scrims. Sessions live in the toggleable sidebar.
  */
+/** Local-date title of the day's flash chat. */
+export function reviewTitle(d: Date): string {
+	const p = (n: number) => String(n).padStart(2, "0");
+	return `Review ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Minutes of flash due now (GET /api/flash); 0 until loaded or when nothing is due. */
+function useFlashMinutes(): number {
+	const [minutes, setMinutes] = useState(0);
+	useEffect(() => {
+		let live = true;
+		fetch("/api/flash")
+			.then((r) => (r.ok ? r.json() : {}))
+			.then((j: { minutes?: unknown }) => { if (live && typeof j.minutes === "number") setMinutes(j.minutes); })
+			.catch(() => {});
+		return () => { live = false; };
+	}, []);
+	return minutes;
+}
+
+export function ReviewButton({ minutes, onStart, disabled }: { minutes: number; onStart: () => void; disabled?: boolean }) {
+	const due = minutes > 0;
+	return (
+		<button
+			type="button"
+			data-testid="review-button"
+			disabled={!due || disabled}
+			onClick={onStart}
+			className="mb-2 rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card"
+		>
+			{due ? `Review  ~${minutes} min` : "Review: nothing due"}
+		</button>
+	);
+}
+
 export function Home({
 	initialConfigured,
 	rendering = true,
@@ -103,6 +138,7 @@ export function Home({
 	// The chain table is CONTROLLED off this id set (the lifted pick).
 	const pickedIds = useMemo(() => new Set(practiceProps.map((p) => p.id)), [practiceProps]);
 	const teachQueue = useTeachQueue();
+	const flashMinutes = useFlashMinutes();
 
 	/* FINISH DICTATION FIRST (owner, 2026-10-01): Enter may arrive while a
 	 * run is live with the topic still deferred in the run's buffer — stop
@@ -116,8 +152,9 @@ export function Home({
 		}
 		void dictation.finish().then(() => begin(kind));
 	};
-	const begin = async (kind: "teach" | "practice") => {
-		const t = topicRef.current.trim();
+	const startReview = () => void begin("practice", true);
+	const begin = async (kind: "teach" | "practice", review?: boolean) => {
+		const t = review ? reviewTitle(new Date()) : topicRef.current.trim();
 		if (!t || startingRef.current) return;
 		// Unconfigured: the send INTERCEPTS into the setup flow (the draft
 		// stays in the textarea; the learner sends it after Save).
@@ -153,7 +190,8 @@ export function Home({
 			const target = await starterRef.current.start({
 				title: t,
 				...(kind === "practice" ? { kind: "practice" } : {}),
-				...(practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
+				...(review ? { openingPrompt: "flash" } : {}),
+				...(!review && practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong));
 			rememberSessionType(kind);
 			router.push(target);
@@ -239,6 +277,7 @@ export function Home({
 						}}
 						onContinue={(id) => router.push(`/chat/${id}`)}
 					/>
+					<ReviewButton minutes={flashMinutes} onStart={startReview} disabled={busy} />
 					<ComposerActions
 						picker={(practiceProps.length > 0 || mode === "practice") && (
 							<NodePickerControl
