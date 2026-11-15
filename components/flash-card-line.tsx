@@ -24,7 +24,8 @@ export function FlashCardLine({ output }: { output: unknown }) {
 export function FlashEndLine({ data }: { data: { items: number; minutes: number } }) {
 	return (
 		<div data-testid="flash-end-line" className="my-4 text-center font-ui text-xs text-muted-foreground">
-			{data.items} items, {data.minutes} min · Warm-up next: /warmup in Claude Code
+			<div>{data.items} {data.items === 1 ? "item" : "items"}, {data.minutes} min</div>
+			<div>Warm-up next: /warmup in Claude Code</div>
 		</div>
 	);
 }

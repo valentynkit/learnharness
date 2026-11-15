@@ -25,6 +25,9 @@ const MAX_TEXT = 300;
 const CALL_ID = /^call_flash_[0-9a-f]{8}$/;
 const RECALLS = new Set(["right", "partial", "wrong", "none", "ungraded"]);
 
+// CLI refusals that mean the card in the record no longer matches the learning data.
+const STALE = /stale card|already answered today|unknown (tell|problem|concept)|--recall is for recall tells|a recall tell needs --recall/;
+
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
 
 /** A one-line string up to MAX_TEXT chars, or undefined when absent; null when invalid. */
@@ -57,9 +60,17 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 	if (!chat) return bad("Unknown chat", 404);
 	if (chat.kind !== "practice") return bad("flash runs in practice chats only");
 
+	// Appends to the record as it is now: the CLI call that came first may have outlived other writers.
 	const save = (...appends: Parameters<typeof stores.chatStore.saveMessages>[1]) => {
-		stores.chatStore.saveMessages(chatId, [...chat.messages, ...appends]);
+		const fresh = getChat(chatId);
+		if (!fresh) return;
+		stores.chatStore.saveMessages(chatId, [...fresh.messages, ...appends]);
 		emit("record-changed", { chatId });
+	};
+	/** Closes a card the CLI no longer recognises, so the dock can ask for the next one. */
+	const endStale = (card: { toolCallId: string; item: FlashItem }) => {
+		if (pendingFlashOf(getChat(chatId)?.messages ?? [])?.toolCallId !== card.toolCallId) return;
+		save(newFlashResult(card.toolCallId, { item: card.item, picks: [], dontKnow: false, conf: 50, secs: 0, ended: true }));
 	};
 	const pending = pendingFlashOf(chat.messages);
 
@@ -72,6 +83,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		if (!r.ok) return bad(r.error, 409);
 		const item = (r.json as { item?: FlashItem | null }).item;
 		if (item) {
+			// `next` records nothing in the CLI, so dropping the pose when a turn began meanwhile is safe.
+			if (isTurnRunning(chatId)) return bad("a turn is running", 409);
 			save(newFlashPose(item));
 			return Response.json({ item });
 		}
@@ -103,18 +116,23 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 	if (action === "recall") {
 		const said = line(body.said);
 		if (!said) return bad("bad said");
-		const token = pending?.toolCallId === toolCallId ? pending.item.token : null;
-		if (!token) return bad("that card is not pending");
+		const card = pending?.toolCallId === toolCallId ? pending : null;
+		if (!card) return bad("that card is not pending");
+		const token = card.item.token;
 		const r = await runFlash(["recall", "--token", token, "--said", said]);
-		if (!r.ok) return bad(r.error, 409);
+		if (!r.ok) {
+			if (!STALE.test(r.error)) return bad(r.error, 409);
+			await exclusiveFlash(async () => endStale(card));
+			return Response.json({ stale: true });
+		}
 		const recall = (r.json as { recall?: string }).recall;
 		if (recall === "none") return Response.json({ recall });
 		const input = await runFlash(["judge-input", "--token", token]);
 		if (!input.ok) return bad(input.error, 409);
 		const verdict = await judgeFlashRecall(input.json as never, said);
-		if (verdict) return Response.json({ recall: verdict.verdict, why: verdict.why });
+		if (verdict) return Response.json(verdict.verdict === "right" ? { recall: "right", why: verdict.why } : { recall: verdict.verdict });
 		// the keyword match alone passes reversed-role answers, so it only stands in when the judge is out
-		return Response.json({ recall: recall === "right" ? "right" : "ungraded" });
+		return Response.json({ recall: recall === "right" ? "right" : "ungraded", fallback: true });
 	}
 
 	if (action === "answer") {
@@ -140,7 +158,11 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		if (recallWhy) args.push("--recall-why", recallWhy);
 		if (confRecall !== undefined) args.push(`--conf-recall=${confRecall}`);
 		const r = await runFlash(args);
-		if (!r.ok) return bad(r.error, 409);
+		if (!r.ok) {
+			if (!STALE.test(r.error)) return bad(r.error, 409);
+			endStale(pending);
+			return Response.json({ stale: true });
+		}
 		const answer = r.json as FlashAnswer;
 		const details: FlashResultDetails = {
 			item: pending.item,
@@ -167,10 +189,14 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		const details = result.details as unknown as FlashResultDetails;
 		const r = await runFlash(["flag", "--token", details.item.token, "--note", note]);
 		if (!r.ok) return bad(r.error, 409);
-		const next = [...chat.messages];
-		next[idx] = { ...result, details: { ...details, flagged: true } as never };
-		stores.chatStore.saveMessages(chatId, next);
-		emit("record-changed", { chatId });
+		const fresh = getChat(chatId);
+		const at = fresh?.messages.findIndex((m) => m.role === "toolResult" && m.toolCallId === toolCallId && m.toolName === "flash") ?? -1;
+		if (fresh && at >= 0) {
+			const next = [...fresh.messages];
+			next[at] = { ...next[at]!, details: { ...details, flagged: true } as never } as never;
+			stores.chatStore.saveMessages(chatId, next);
+			emit("record-changed", { chatId });
+		}
 		return Response.json({ ok: true });
 	}
 

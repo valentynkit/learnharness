@@ -14,6 +14,7 @@ export interface FlashDockProps {
 	onEnd(): void;
 }
 
+const JUDGE_OUT = "judge unavailable";
 const keyChip = "rounded border border-border px-1 font-mono text-[11px] text-foreground";
 const label = "font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
@@ -91,7 +92,7 @@ interface Settled {
 	confRecall: number;
 }
 
-function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullable<FlashDockProps["pending"]> }) {
+function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pending: NonNullable<FlashDockProps["pending"]> }) {
 	const { toolCallId, item } = pending;
 	const [fallback, setFallback] = useState<Settled | null>(null);
 	const optionsOpen = !item.recall || fallback !== null;
@@ -111,13 +112,18 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 			setBusy(true);
 			setError("");
 			const r = await post({ chatId, action: "answer", toolCallId, ...extra });
+			if (r.ok && r.json.stale) {
+				// The card changed under us; the route closed it, so ask for a fresh one.
+				onNext();
+				return;
+			}
 			if (!r.ok) {
 				setError(String(r.json.error ?? "could not save"));
 				setBusy(false);
 				locked.current = false;
 			}
 		},
-		[chatId, toolCallId],
+		[chatId, toolCallId, onNext],
 	);
 
 	const submitRecall = async (skip: boolean) => {
@@ -128,7 +134,7 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 		setError("");
 		const secs = secsSince(t0.current);
 		const conf = CONFIDENCE_STOPS[confIdx]!;
-		let verdict: { recall: string; why?: string } = { recall: "none" };
+		let verdict: { recall: string; why?: string; fallback?: boolean; stale?: boolean } = { recall: "none" };
 		if (!skip) {
 			const r = await post({ chatId, action: "recall", toolCallId, said });
 			if (!r.ok) {
@@ -137,13 +143,18 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 				locked.current = false;
 				return;
 			}
-			verdict = r.json as { recall: string; why?: string };
+			verdict = r.json as typeof verdict;
+			if (verdict.stale) {
+				onNext();
+				return;
+			}
 		}
+		const why = verdict.fallback ? JUDGE_OUT : verdict.why;
 		if (verdict.recall === "right") {
-			await answer({ picks: [], dontKnow: false, conf, secs, said, recall: "right", ...(verdict.why ? { recallWhy: verdict.why } : {}) });
+			await answer({ picks: [], dontKnow: false, conf, secs, said, recall: "right", ...(why ? { recallWhy: why } : {}) });
 			return;
 		}
-		setFallback({ ...(said ? { said } : {}), recall: verdict.recall, ...(verdict.why ? { recallWhy: verdict.why } : {}), confRecall: conf });
+		setFallback({ ...(said ? { said } : {}), recall: verdict.recall, ...(why ? { recallWhy: why } : {}), confRecall: conf });
 		setConfIdx(DEFAULT_CONFIDENCE_INDEX);
 		stepStart.current = Date.now();
 		setBusy(false);
@@ -169,12 +180,23 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 		setPicks((p) => (item.multi ? (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]) : [n]));
 	};
 
-	const state = useRef({ toggle, submitChoice, item, optionsOpen });
-	state.current = { toggle, submitChoice, item, optionsOpen };
+	const state = useRef({ toggle, submitChoice, item, optionsOpen, onEnd });
+	state.current = { toggle, submitChoice, item, optionsOpen, onEnd };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
-			if (e.metaKey || e.ctrlKey || e.altKey || typingTarget(e)) return;
+			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			if (e.key === "Escape") {
+				e.preventDefault();
+				state.current.onEnd();
+				return;
+			}
+			if (typingTarget(e)) return;
 			const s = state.current;
+			if (e.key === "q") {
+				e.preventDefault();
+				s.onEnd();
+				return;
+			}
 			if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 				e.preventDefault();
 				stepConf(e.key === "ArrowLeft" ? -1 : 1);
@@ -276,6 +298,11 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 				</>
 			)}
 			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			<div className="flex justify-end font-ui text-xs text-muted-foreground">
+				<button type="button" data-testid="flash-end" onClick={onEnd} className="hover:text-foreground">
+					<span className={keyChip}>q</span> end
+				</button>
+			</div>
 		</div>
 	);
 }

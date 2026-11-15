@@ -194,3 +194,68 @@ test("a second Enter while the answer is in flight sends one request", async () 
 		assert.equal(calls.filter((c) => c.action === "answer").length, 1);
 	} finally { await done(); }
 });
+
+test("q and Esc end a pending card, Esc also from the recall input, and a button does too", async () => {
+	setup();
+	let ended = 0;
+	const { host, done } = await mount(dock({ onEnd: () => { ended++; } }));
+	try {
+		await key("q");
+		await key("Escape");
+		assert.equal(ended, 2);
+		await act(async () => { host.querySelector<HTMLElement>('[data-testid="flash-end"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
+		assert.equal(ended, 3);
+	} finally { await done(); }
+	const typing = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } }, onEnd: () => { ended++; } }));
+	try {
+		const input = typing.host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		await keyOn(input, "q");
+		assert.equal(ended, 3);
+		await keyOn(input, "Escape");
+		assert.equal(ended, 4);
+	} finally { await typing.done(); }
+});
+
+test("a stale answer asks for the next card", async () => {
+	setup({ answer: { stale: true } });
+	let next = 0;
+	const { done } = await mount(dock({ onNext: () => { next++; } }));
+	try {
+		await key("1");
+		await key("Enter");
+		assert.equal(next, 1);
+	} finally { await done(); }
+});
+
+test("a stale recall asks for the next card", async () => {
+	setup({ recall: { stale: true } });
+	let next = 0;
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } }, onNext: () => { next++; } }));
+	try {
+		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "x";
+		await keyOn(input, "Enter");
+		assert.equal(next, 1);
+	} finally { await done(); }
+});
+
+test("a keyword fallback verdict records that the judge was unavailable", async () => {
+	const calls = setup({ recall: { recall: "right", fallback: true }, answer: { answer: ANSWER } });
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "x";
+		await keyOn(input, "Enter");
+		assert.equal(calls.find((c) => c.action === "answer")!.recallWhy, "judge unavailable");
+	} finally { await done(); }
+	const calls2 = setup({ recall: { recall: "ungraded", fallback: true }, answer: { answer: ANSWER } });
+	const m = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = m.host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "x";
+		await keyOn(input, "Enter");
+		await key("2");
+		await key("Enter");
+		assert.equal(calls2.find((c) => c.action === "answer")!.recallWhy, "judge unavailable");
+	} finally { await m.done(); }
+});

@@ -17,6 +17,7 @@ import { PathInput } from "@/components/path-input";
 import { SessionStarter } from "@/components/start-session";
 import { TeachQueuePanel, teachOpening, useTeachQueue } from "@/components/teach-queue";
 import { SESSION_TYPE_LABEL, readLastSessionType, rememberSessionType } from "@/components/session-type";
+import { findOpenReviewChat } from "@/components/review-chat";
 import type { TurnUsage } from "@/src/core";
 
 /**
@@ -182,6 +183,14 @@ export function Home({
 		setBusy(true);
 		setStartError(false);
 		try {
+			// Today's Review chat with a card or deck still open is resumed, not duplicated.
+			if (review) {
+				const open = await findOpenReviewChat(t);
+				if (open) {
+					router.push(`/chat/${open}`);
+					return;
+				}
+			}
 			// The map context (owner, 2026-10-04): picks in EITHER mode ride
 			// the CREATION as graphContext — the server writes a
 			// graph-context marker as message[0] (a separate custom message

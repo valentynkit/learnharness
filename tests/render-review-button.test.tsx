@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewButton, reviewTitle } from "../components/home.tsx";
 import { readOpeningPrompt } from "../components/opening-prompt.ts";
 import { SessionStarter } from "../components/start-session.ts";
+import { findOpenReviewChat } from "../components/review-chat.ts";
+import { newFlashEndMarker, newFlashPose, newFlashResult } from "../src/core/flash.ts";
 
 const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
 beforeEach(() => {
@@ -51,5 +53,26 @@ describe("Review button", () => {
 		assert.equal(readOpeningPrompt("c1"), "flash");
 		await new SessionStarter().start({ title: "Plain" }, (async () => new Response(JSON.stringify({ id: "c2" }), { status: 200 })) as unknown as typeof fetch);
 		assert.equal(readOpeningPrompt("c2"), "Plain");
+	});
+});
+
+describe("findOpenReviewChat", () => {
+	const pose = newFlashPose({ token: "t", gist: "g", phrasing: "p", kind: "k", recall: false, multi: false, options: [], minutes: 1 });
+	const callId = (pose.content[0] as { id: string }).id;
+	const done = newFlashResult(callId, { item: pose.content[0]!.type === "toolCall" ? ((pose.content[0] as { arguments: unknown }).arguments as never) : (null as never), picks: [], dontKnow: false, conf: 50, secs: 1, ended: true });
+	const fake = (chats: unknown[], records: Record<string, unknown[]>) =>
+		(async (url: string) => {
+			if (url === "/api/chats") return new Response(JSON.stringify({ chats }));
+			const id = decodeURIComponent(url.split("/").pop()!);
+			return new Response(JSON.stringify({ messages: records[id] ?? [] }));
+		}) as unknown as typeof fetch;
+	const row = (id: string, title = "Review 2026-11-15", kind = "practice") => ({ id, title, kind, updatedAt: "2026-11-15T10:00:00Z" });
+
+	it("returns today's Review chat with a pending card, and ignores closed ones and other titles", async () => {
+		assert.equal(await findOpenReviewChat("Review 2026-11-15", fake([row("a")], { a: [pose] })), "a");
+		assert.equal(await findOpenReviewChat("Review 2026-11-15", fake([row("a")], { a: [pose, done, newFlashEndMarker(1, 1)] })), null);
+		assert.equal(await findOpenReviewChat("Review 2026-11-15", fake([row("a", "Review 2026-11-14")], { a: [pose] })), null);
+		assert.equal(await findOpenReviewChat("Review 2026-11-15", fake([row("a", "Review 2026-11-15", "teach")], { a: [pose] })), null);
+		assert.equal(await findOpenReviewChat("Review 2026-11-15", (async () => { throw new Error("down"); }) as unknown as typeof fetch), null);
 	});
 });

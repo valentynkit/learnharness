@@ -9,7 +9,10 @@ type NativeMessages = Parameters<typeof pendingFlashOf>[0];
 async function call(body: Record<string, unknown>): Promise<string | null> {
 	try {
 		const res = await fetch("/api/flash", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-		if (res.ok) return null;
+		if (res.ok) {
+			const j = (await res.json().catch(() => ({}))) as { end?: unknown };
+			return body.action === "next" && j.end === null ? "Review: nothing due" : null;
+		}
 		const j = (await res.json().catch(() => ({}))) as { error?: string };
 		return j.error ?? "flash failed";
 	} catch {
@@ -24,8 +27,17 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	const revealed = practice ? revealedFlashOf(nativeMessages) : null;
 	const deckOpen = practice && flashDeckOpen(nativeMessages);
 	const [notice, setNotice] = useState("");
+	// The last message changing means the record moved on; an old notice no longer applies.
+	const recordKey = `${nativeMessages.length}:${(nativeMessages[nativeMessages.length - 1] as { id?: string } | undefined)?.id ?? ""}`;
+	useEffect(() => setNotice(""), [recordKey]);
 
 	const inflight = useRef(false);
+	// Releasing re-renders so an effect that was told to wait can run again.
+	const [released, setTick] = useState(0);
+	const release = useCallback(() => {
+		inflight.current = false;
+		setTick((t) => t + 1);
+	}, []);
 	const act = useCallback(
 		async (action: "next" | "end") => {
 			if (inflight.current) return;
@@ -33,15 +45,16 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 			try {
 				setNotice((await call({ chatId, action })) ?? "");
 			} finally {
-				inflight.current = false;
+				release();
 			}
 		},
-		[chatId],
+		[chatId, release],
 	);
 
 	// A confident miss is probed once, and only for a card answered in this mount.
 	const seenPending = useRef(new Set<string>());
 	const probed = useRef(new Set<string>());
+	const retried = useRef(new Set<string>());
 	if (pending) seenPending.current.add(pending.toolCallId);
 	const sendRef = useRef(send);
 	sendRef.current = send;
@@ -49,9 +62,19 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	const miss = revealed?.details.answer && !revealed.details.answer.correct && revealed.details.conf === 100;
 	useEffect(() => {
 		if (!revealedId || !miss || !seenPending.current.has(revealedId) || probed.current.has(revealedId)) return;
+		if (inflight.current) return; // release re-runs this effect
 		probed.current.add(revealedId);
-		void sendRef.current({ type: "flash-context", toolCallId: revealedId, ask: "confident-error" });
-	}, [revealedId, miss]);
+		inflight.current = true;
+		void Promise.resolve(sendRef.current({ type: "flash-context", toolCallId: revealedId, ask: "confident-error" }))
+			.then((accepted) => {
+				// A refused send (a turn was running) is tried once more; the next release re-runs the effect.
+				if (accepted === false && !retried.current.has(revealedId)) {
+					retried.current.add(revealedId);
+					probed.current.delete(revealedId);
+				}
+			})
+			.finally(release);
+	}, [revealedId, miss, release, released]);
 
 	/** True when the text was the `flash` command (handled here). */
 	const intercept = useCallback(
@@ -74,9 +97,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		ask: (ask: "explain" | "similar") => {
 			if (!revealed || busy || inflight.current) return;
 			inflight.current = true;
-			void Promise.resolve(send({ type: "flash-context", toolCallId: revealed.toolCallId, ask })).finally(() => {
-				inflight.current = false;
-			});
+			void Promise.resolve(send({ type: "flash-context", toolCallId: revealed.toolCallId, ask })).finally(release);
 		},
 		intercept,
 	};

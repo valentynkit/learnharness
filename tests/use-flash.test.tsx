@@ -24,13 +24,17 @@ function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boole
 	const sent: unknown[] = [];
 	const posts: Record<string, unknown>[] = [];
 	let status = 200;
+	let okBody: unknown = {};
+	let gate: Promise<void> | null = null;
+	let sendResult: unknown = undefined;
 	(globalThis as Record<string, unknown>).fetch = async (_u: string, init: { body: string }) => {
 		posts.push(JSON.parse(init.body));
-		return new Response(JSON.stringify(status === 200 ? {} : { error: "finish or dismiss the problem first" }), { status });
+		if (gate) await gate;
+		return new Response(JSON.stringify(status === 200 ? okBody : { error: "finish or dismiss the problem first" }), { status });
 	};
 	let api!: Flash;
 	const Probe = (p: { messages: LhMessage[]; busy?: boolean }) => {
-		api = useFlash({ chatId: "c1", practice: opts.practice ?? true, nativeMessages: p.messages, send: (i) => { sent.push(i); }, busy: p.busy });
+		api = useFlash({ chatId: "c1", practice: opts.practice ?? true, nativeMessages: p.messages, send: (i) => { sent.push(i); return sendResult; }, busy: p.busy });
 		return <p data-testid="notice">{api.notice}</p>;
 	};
 	const host = document.createElement("div");
@@ -38,6 +42,9 @@ function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boole
 	const root = createRoot(host);
 	return {
 		sent, posts, host, setStatus: (s: number) => { status = s; },
+		setOkBody: (b: unknown) => { okBody = b; },
+		holdFetch: () => { let open!: () => void; gate = new Promise<void>((r) => { open = r; }); return () => { gate = null; open(); }; },
+		setSendResult: (r: unknown) => { sendResult = r; },
 		get api() { return api; },
 		render: async (messages: LhMessage[], busy = opts.busy) => act(async () => root.render(<Probe messages={messages} busy={busy} />)),
 		done: async () => { await act(async () => root.unmount()); host.remove(); },
@@ -124,5 +131,67 @@ test("a pending flash pose renders nothing; an answered one renders only its car
 		assert.match(host.textContent!, /Sliding window/);
 		await act(async () => root.render(<FlashCardLine output={{ item: ITEM, picks: [], dontKnow: false, conf: 50, secs: 0, ended: true }} />));
 		assert.equal(host.children.length, 0);
+	} finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("a 409 notice clears when the record changes", async () => {
+	const h = harness({ messages: [] });
+	h.setStatus(409);
+	await h.render([]);
+	try {
+		await act(async () => { h.api.intercept("flash"); });
+		assert.notEqual(h.host.querySelector('[data-testid="notice"]')!.textContent, "");
+		await h.render([pose]);
+		assert.equal(h.host.querySelector('[data-testid="notice"]')!.textContent, "");
+	} finally { await h.done(); }
+});
+
+test("`flash` with nothing due says so", async () => {
+	const h = harness({ messages: [] });
+	h.setOkBody({ end: null });
+	await h.render([]);
+	try {
+		await act(async () => { h.api.intercept("flash"); });
+		assert.equal(h.host.querySelector('[data-testid="notice"]')!.textContent, "Review: nothing due");
+	} finally { await h.done(); }
+});
+
+test("the confident-error probe waits for an action in flight", async () => {
+	const h = harness({ messages: [pose] });
+	await h.render([pose]);
+	try {
+		const release = h.holdFetch();
+		await act(async () => { void h.api.next(); });
+		await h.render([pose, result()]);
+		assert.deepEqual(h.sent, []);
+		release();
+		await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "confident-error" }]);
+	} finally { await h.done(); }
+});
+
+test("a refused confident-error probe is retried once", async () => {
+	const h = harness({ messages: [pose] });
+	h.setSendResult(false);
+	await h.render([pose]);
+	try {
+		await h.render([pose, result()]);
+		await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+		await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+		assert.equal(h.sent.length, 2);
+	} finally { await h.done(); }
+});
+
+test("the end line is two lines, singular for one item", async () => {
+	const { FlashEndLine } = await import("../components/flash-card-line.tsx");
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	try {
+		await act(async () => root.render(<FlashEndLine data={{ items: 1, minutes: 2 }} />));
+		const lines = [...host.querySelectorAll("[data-testid='flash-end-line'] > *")].map((n) => n.textContent);
+		assert.deepEqual(lines, ["1 item, 2 min", "Warm-up next: /warmup in Claude Code"]);
+		await act(async () => root.render(<FlashEndLine data={{ items: 3, minutes: 1 }} />));
+		assert.equal(host.querySelector("[data-testid='flash-end-line'] > *")!.textContent, "3 items, 1 min");
 	} finally { await act(async () => root.unmount()); host.remove(); }
 });

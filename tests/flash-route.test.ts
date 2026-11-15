@@ -8,7 +8,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-flash-route-"));
 process.env.LH_DATA_DIR = root;
 const { GET, POST } = await import("../app/api/flash/route.ts");
 const { chatStore } = await import("../src/store/chats.ts");
-const { setFlashJudgeEngine } = await import("../src/server/flash-cli.ts");
+const { setFlashJudgeEngine, judgeFlashRecall } = await import("../src/server/flash-cli.ts");
 const { beginTurn, endTurn } = await import("../src/server/turn-liveness.ts");
 const { newMessageId, newFlashPose, newFlashResult, pendingFlashOf } = await import("../src/core/index.ts");
 
@@ -20,7 +20,7 @@ const ITEM = {
 };
 const ANSWER = { correct: true, recalled: null, key: ["a"], why: "w", rebuttal: null, title: "t", rating: 3, recall: null, fade: false };
 
-function fake(overrides: Record<string, string> = {}) {
+function fake(overrides: Record<string, string> = {}, opts: { slow?: string[]; refuse?: Record<string, string> } = {}) {
 	const out: Record<string, string> = {
 		peek: '{"minutes": 7}',
 		next: JSON.stringify({ item: ITEM }),
@@ -30,7 +30,11 @@ function fake(overrides: Record<string, string> = {}) {
 		flag: '{"ok": true}',
 		...overrides,
 	};
-	const cases = Object.entries(out).map(([k, v]) => `  ${k}) echo '${v}' ;;`).join("\n");
+	const cases = Object.entries(out)
+		.map(([k, v]) =>
+			opts.refuse?.[k] ? `  ${k}) echo '${opts.refuse[k]}' >&2; exit 2 ;;` : `  ${k}) ${opts.slow?.includes(k) ? "sleep 0.3; " : ""}echo '${v}' ;;`,
+		)
+		.join("\n");
 	fs.writeFileSync(cmd, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${argvLog}"\ncase "$2" in\n${cases}\nesac\n`, { mode: 0o755 });
 	process.env.LH_QUEUE_CMD = cmd;
 }
@@ -154,7 +158,7 @@ describe("/api/flash", () => {
 		const id = newChat();
 		await post({ chatId: id, action: "next" });
 		const res = await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" });
-		assert.deepEqual(await res.json(), { recall: "ungraded" });
+		assert.deepEqual(await res.json(), { recall: "ungraded", fallback: true });
 		assert.equal(msgs(id).length, 1);
 		assert.equal(argv()[1], "flash recall --token tok-1 --said x");
 	});
@@ -166,7 +170,7 @@ describe("/api/flash", () => {
 		setFlashJudgeEngine(verdictEngine('{"verdict":"partial","why":"roles reversed"}'));
 		const id = newChat();
 		await post({ chatId: id, action: "next" });
-		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "partial", why: "roles reversed" });
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "partial" });
 		assert.equal(argv().some((l) => l.includes("judge-input")), true);
 	});
 
@@ -175,7 +179,7 @@ describe("/api/flash", () => {
 		setFlashJudgeEngine({ model: {} as never, streamFn: (() => { throw new Error("boom"); }) as never });
 		const id = newChat();
 		await post({ chatId: id, action: "next" });
-		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "right" });
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "right", fallback: true });
 	});
 
 	it("recall: none never calls the judge", async () => {
@@ -234,5 +238,105 @@ describe("/api/flash", () => {
 		const res = await post({ chatId: newChat(), action: "next" });
 		assert.equal(res.status, 409);
 		assert.deepEqual(await res.json(), { error: "cap reached" });
+	});
+	it("answer refused as a stale card writes an ended result and returns stale", async () => {
+		for (const refusal of ["stale card", "already answered today", "unknown tell 'x' on lc.a", "unknown problem 'lc.a'", "--recall is for recall tells"]) {
+			fake({}, { refuse: { answer: refusal } });
+			const id = newChat();
+			await post({ chatId: id, action: "next" });
+			const res = await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 });
+			assert.deepEqual([res.status, await res.json()], [200, { stale: true }], refusal);
+			assert.equal(pendingFlashOf(msgs(id) as never), null);
+			assert.equal(msgs(id).at(-1)!.details!.ended, true);
+		}
+	});
+
+	it("an unrelated answer refusal stays a 409 and the card stays pending", async () => {
+		fake({}, { refuse: { answer: "--conf must be one of" } });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const res = await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 });
+		assert.equal(res.status, 409);
+		assert.notEqual(pendingFlashOf(msgs(id) as never), null);
+	});
+
+	it("recall refused as a stale card ends the card and returns stale", async () => {
+		fake({}, { refuse: { recall: "stale card" } });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const res = await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" });
+		assert.deepEqual(await res.json(), { stale: true });
+		assert.equal(pendingFlashOf(msgs(id) as never), null);
+		assert.equal(msgs(id).at(-1)!.details!.ended, true);
+	});
+
+	it("next keeps a message written while the CLI runs", async () => {
+		fake({}, { slow: ["next"] });
+		const id = newChat();
+		const pending = post({ chatId: id, action: "next" });
+		await new Promise((r) => setTimeout(r, 100));
+		chatStore.saveMessages(id, [{ id: newMessageId(), role: "user", content: "hello", timestamp: 1 }] as never);
+		await pending;
+		const m = msgs(id);
+		assert.equal(m.length, 2);
+		assert.equal(m[0]!.role, "user");
+	});
+
+	it("next drops the pose when a turn starts while the CLI runs", async () => {
+		fake({}, { slow: ["next"] });
+		const id = newChat();
+		const pending = post({ chatId: id, action: "next" });
+		await new Promise((r) => setTimeout(r, 100));
+		beginTurn(id);
+		try {
+			assert.equal((await pending).status, 409);
+		} finally { endTurn(id); }
+		assert.equal(msgs(id).length, 0);
+	});
+
+	it("answer and flag keep a message written while the CLI runs", async () => {
+		fake({}, { slow: ["answer", "flag"] });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const body = { chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 };
+		const extra = (text: string) => chatStore.saveMessages(id, [...msgs(id), { id: newMessageId(), role: "user", content: text, timestamp: 1 }] as never);
+		const a = post(body);
+		await new Promise((r) => setTimeout(r, 100));
+		extra("one");
+		await a;
+		assert.deepEqual(msgs(id).map((m) => m.role), ["assistant", "user", "toolResult"]);
+		const f = post({ chatId: id, action: "flag", toolCallId: callId(), note: "n" });
+		await new Promise((r) => setTimeout(r, 100));
+		extra("two");
+		await f;
+		const last = msgs(id);
+		assert.deepEqual(last.map((m) => m.role), ["assistant", "user", "toolResult", "user"]);
+		assert.equal(last[2]!.details!.flagged, true);
+	});
+
+	it("recall carries why only for a right verdict", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		setFlashJudgeEngine(verdictEngine('{"verdict":"wrong","why":"reversed roles"}'));
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "wrong" });
+		setFlashJudgeEngine(verdictEngine('{"verdict":"right","why":"names the stack"}'));
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "right", why: "names the stack" });
+	});
+
+	it("recall marks the keyword fallback when the judge is out", async () => {
+		fake();
+		setFlashJudgeEngine({ model: {} as never, streamFn: (() => { throw new Error("boom"); }) as never });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "ungraded", fallback: true });
+	});
+
+	it("the judge returns null at its bound even when the provider ignores abort", async () => {
+		setFlashJudgeEngine({ model: {} as never, streamFn: (() => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) })) as never });
+		const t0 = Date.now();
+		const verdict = await judgeFlashRecall({ gist: "g", phrasing: "p", keys: ["k"], why: "w", accept: [], distractors: [] }, "x", 50);
+		assert.equal(verdict, null);
+		assert.ok(Date.now() - t0 < 1000);
 	});
 });

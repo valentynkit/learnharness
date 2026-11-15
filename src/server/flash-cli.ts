@@ -3,7 +3,7 @@
  * one JSON object on stdout) and to the recall judge.
  */
 import { execFile } from "node:child_process";
-import { FLASH_JUDGE_MODEL, judgeRecall, type JudgeInput } from "../agent/flash-judge.ts";
+import { FLASH_JUDGE_MODEL, JUDGE_TIMEOUT_MS, judgeRecall, type JudgeInput } from "../agent/flash-judge.ts";
 import { piEngineForSpec, type PiEngine } from "../agent/models.ts";
 
 export type FlashRun = { ok: true; json: unknown } | { ok: false; error: string };
@@ -52,7 +52,11 @@ export function setFlashJudgeEngine(engine: PiEngine | null): void {
 }
 
 /** A verdict from the Sonnet judge, or null when it is missing, slow or fails. */
-export async function judgeFlashRecall(input: JudgeInput, said: string): Promise<{ verdict: "right" | "partial" | "wrong"; why: string } | null> {
+export async function judgeFlashRecall(
+	input: JudgeInput,
+	said: string,
+	timeoutMs: number = JUDGE_TIMEOUT_MS,
+): Promise<{ verdict: "right" | "partial" | "wrong"; why: string } | null> {
 	let engine = judgeEngine;
 	if (!engine) {
 		try {
@@ -61,5 +65,12 @@ export async function judgeFlashRecall(input: JudgeInput, said: string): Promise
 			return null;
 		}
 	}
-	return judgeRecall(engine, input, said);
+	// The race is the hard bound: a provider that ignores abort cannot hold the answer past it.
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const bound = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+	try {
+		return await Promise.race([judgeRecall(engine, input, said, { timeoutMs }), bound]);
+	} finally {
+		clearTimeout(timer);
+	}
 }

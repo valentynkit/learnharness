@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { type ChildProcessWithoutNullStreams, type spawn } from "node:child_process";
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { inspectClaudeInstallation } from "../src/agent/claude-code/installation.ts";
 import { ClaudeLaunchError, createClaudeLauncher } from "../src/agent/claude-code/launch.ts";
@@ -69,4 +72,23 @@ test("aborting during a version check prevents model process creation", async ()
 test("missing executable is not mistaken for an unchecked version", async () => {
 	const launch = createClaudeLauncher({ findBinary: () => null, readVersion: async () => assert.fail("must not probe") });
 	assert.equal(await launch([], options), null);
+});
+
+test("launcher probes a binary's version once, not on every launch", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "lh-cc-"));
+	const real = join(dir, "claude");
+	writeFileSync(real, "");
+	let probes = 0;
+	const launch = createClaudeLauncher({ findBinary: () => real,
+		readVersion: async () => { probes++; return "2.1.310 (Claude Code)"; },
+		spawnProcess: (() => ({})) as unknown as typeof spawn,
+	});
+	try {
+		await launch(["-p"], options);
+		await launch(["-p"], options);
+		assert.equal(probes, 1);
+		utimesSync(real, new Date(), new Date(Date.now() + 5000));
+		await launch(["-p"], options);
+		assert.equal(probes, 2);
+	} finally { rmSync(dir, { recursive: true, force: true }); }
 });
