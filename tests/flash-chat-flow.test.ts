@@ -1,6 +1,6 @@
 /**
  * Flash deck flow through the route and the chat handler: a deck of three
- * (hit by keyword, miss then explain, then a third card), then `q`. The
+ * (recall judged right, miss then explain, then a third card), then `q`. The
  * fake learn CLI owns the cards; the faux model sees only the explain marker.
  */
 import assert from "node:assert/strict";
@@ -18,6 +18,7 @@ const { handleChatRequest } = await import("../src/server/chat-handler.ts");
 const { createPracticeAgent } = await import("../src/agent/teacher-agent.ts");
 const { runningTurn } = await import("../src/server/turn-runs.ts");
 const { chatStore } = await import("../src/store/chats.ts");
+const { setFlashJudgeEngine } = await import("../src/server/flash-cli.ts");
 const { needsContinuation, pendingFlashOf, flashDeckOpen, revealedFlashOf } = await import("../src/core/index.ts");
 
 const item = (n: number, recall: boolean) => ({
@@ -33,21 +34,25 @@ cnt="${root}/cnt"
 case "$2" in
   next) n=$(( $(cat "$cnt" 2>/dev/null || echo 0) + 1 )); echo $n > "$cnt"
     case $n in 1) echo '${JSON.stringify({ item: item(1, true) })}';; 2) echo '${JSON.stringify({ item: item(2, false) })}';; 3) echo '${JSON.stringify({ item: item(3, false) })}';; *) echo '{"item": null}';; esac;;
-  recall) echo '{"recall":"right"}';;
+  recall) echo '{"recall":"judge"}';;
+  judge-input) echo '{"gist":"g","phrasing":"p","keys":["k"],"why":"w","accept":[["x"]],"distractors":["d"]}';;
   answer) case "$*" in *--choice=1*|*--recall=right*) echo '${JSON.stringify(answer(true))}';; *) echo '${JSON.stringify(answer(false))}';; esac;;
 esac
 `,
 	{ mode: 0o755 },
 );
 process.env.LH_QUEUE_CMD = cmd;
-after(() => fs.rmSync(root, { recursive: true, force: true }));
+after(() => {
+	setFlashJudgeEngine(null);
+	fs.rmSync(root, { recursive: true, force: true });
+});
 
 const act = async (chatId: string, body: Record<string, unknown>) =>
 	(await flashPost(new Request("http://x/api/flash", { method: "POST", body: JSON.stringify({ chatId, ...body }) }))).json() as Promise<Record<string, any>>;
 const record = (id: string) => chatStore.getChat(id)!.messages;
 
 describe("flash chat flow", () => {
-	it("hit by keyword, miss then explain, Enter returns to the deck, q ends the run", async () => {
+	it("recall judged right, miss then explain, Enter returns to the deck, q ends the run", async () => {
 		const chat = chatStore.createChat("flash flow", "practice");
 		chatStore.saveSettings(chat.id, { model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" } });
 		const seen: string[] = [];
@@ -60,12 +65,13 @@ describe("flash chat flow", () => {
 		]);
 		const engine = { model: faux.getModel(), streamFn: faux.streamSimple };
 
-		// Card 1: recall right by keyword.
+		// Card 1: the judge rules the recall right.
+		setFlashJudgeEngine({ model: {} as never, streamFn: (async function* () { yield { type: "done", message: { role: "assistant", content: [{ type: "text", text: '{"verdict":"right","why":"ok"}' }] } }; }) as never });
 		const first = await act(chat.id, { action: "next" });
 		const id1 = pendingFlashOf(record(chat.id) as never)!.toolCallId;
 		assert.equal(first.item.gist, "gist-1");
-		assert.deepEqual(await act(chat.id, { action: "recall", toolCallId: id1, said: "keyword" }), { recall: "right" });
-		await act(chat.id, { action: "answer", toolCallId: id1, picks: [], dontKnow: false, conf: 70, secs: 4, said: "keyword", recall: "right" });
+		assert.deepEqual(await act(chat.id, { action: "recall", toolCallId: id1, said: "my words" }), { recall: "right", why: "ok" });
+		await act(chat.id, { action: "answer", toolCallId: id1, picks: [], dontKnow: false, conf: 70, secs: 4, said: "my words", recall: "right" });
 		assert.equal(revealedFlashOf(record(chat.id) as never)!.details.answer!.correct, true);
 
 		// Card 2: a miss by choice.

@@ -60,7 +60,7 @@ import { SessionFind } from "@/components/session-find";
 import { SessionMessageNavigation } from "@/components/session-navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { FlashDock } from "@/components/flash-dock";
-import { FlashCardLine, FlashEndLine } from "@/components/flash-card-line";
+import { FlashCardLine, FlashEndLine, FlashPoseRow, isFlashOnly } from "@/components/flash-card-line";
 import { useFlash } from "@/components/use-flash";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
@@ -468,12 +468,12 @@ export function Chat({
 	const activeProblem = activeProblemOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
-	const flash = useFlash({ chatId, practice: kind === "practice", nativeMessages, send });
 
 	const localStream = status === "submitted" || status === "streaming";
 	const busy = localStream || turnInFlight;
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
+	const flash = useFlash({ chatId, practice: kind === "practice", nativeMessages, send, busy });
 	// The attach handoff (stream-reattach wave): the moment a resumed
 	// stream takes over the rendering — the SDK left "ready", so
 	// submitted/streaming means chunks are flowing — localStream covers
@@ -1435,7 +1435,9 @@ export function Chat({
 							)}
 
 							{messages.map((m, mi) =>
-								m.role === "user" && isSubagentSteer(m) ? (
+								m.role === "assistant" && isFlashOnly(m.parts) ? (
+									<FlashPoseRow key={m.id || `m-${mi}`} parts={m.parts} />
+								) : m.role === "user" && isSubagentSteer(m) ? (
 									// Sub-agent delivery (wake-pipeline steer): NO message bubble — the
 									// artifact card sits in the transcript column directly, full width
 									// and centered like the teacher's artifacts (contracts.ts "THE ASYNC

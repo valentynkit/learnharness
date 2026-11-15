@@ -26,6 +26,13 @@ async function post(body: Record<string, unknown>): Promise<{ ok: boolean; json:
 	}
 }
 
+/** A text field that keeps its own keys; a focused slider does not (arrows and digits stay the dock's). */
+function typingTarget(e: KeyboardEvent): boolean {
+	if (!isTypingSurface(e)) return false;
+	const t = e.target as HTMLInputElement;
+	return !(t.tagName === "INPUT" && t.type === "range");
+}
+
 /** The dock for a flash card: the pending card, or its reveal. */
 export function FlashDock(props: FlashDockProps) {
 	if (props.pending) return <PendingCard key={props.pending.toolCallId} {...props} pending={props.pending} />;
@@ -94,6 +101,7 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 	const [dontKnow, setDontKnow] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const locked = useRef(false);
 	const t0 = useRef(Date.now());
 	const stepStart = useRef(Date.now());
 	const secsSince = (t: number) => Math.min(3600, Math.round((Date.now() - t) / 1000));
@@ -106,6 +114,7 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 			if (!r.ok) {
 				setError(String(r.json.error ?? "could not save"));
 				setBusy(false);
+				locked.current = false;
 			}
 		},
 		[chatId, toolCallId],
@@ -113,7 +122,8 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 
 	const submitRecall = async (skip: boolean) => {
 		const said = (textRef.current?.value ?? "").trim();
-		if (busy || (!skip && !said)) return;
+		if (locked.current || (!skip && !said)) return;
+		locked.current = true;
 		setBusy(true);
 		setError("");
 		const secs = secsSince(t0.current);
@@ -124,6 +134,7 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 			if (!r.ok) {
 				setError(String(r.json.error ?? "could not grade"));
 				setBusy(false);
+				locked.current = false;
 				return;
 			}
 			verdict = r.json as { recall: string; why?: string };
@@ -136,10 +147,12 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 		setConfIdx(DEFAULT_CONFIDENCE_INDEX);
 		stepStart.current = Date.now();
 		setBusy(false);
+		locked.current = false;
 	};
 
 	const submitChoice = () => {
-		if (busy || (picks.length === 0 && !dontKnow)) return;
+		if (locked.current || (picks.length === 0 && !dontKnow)) return;
+		locked.current = true;
 		void answer({
 			picks: dontKnow ? [] : picks,
 			dontKnow,
@@ -148,6 +161,8 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 			...(fallback ? { said: fallback.said, recall: fallback.recall, recallWhy: fallback.recallWhy, confRecall: fallback.confRecall } : {}),
 		});
 	};
+
+	const stepConf = (d: number) => setConfIdx((i) => Math.max(0, Math.min(CONFIDENCE_STOPS.length - 1, i + d)));
 
 	const toggle = (n: number) => {
 		setDontKnow(false);
@@ -158,12 +173,11 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 	state.current = { toggle, submitChoice, item, optionsOpen };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
-			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
+			if (e.metaKey || e.ctrlKey || e.altKey || typingTarget(e)) return;
 			const s = state.current;
 			if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 				e.preventDefault();
-				const d = e.key === "ArrowLeft" ? -1 : 1;
-				setConfIdx((i) => Math.max(0, Math.min(CONFIDENCE_STOPS.length - 1, i + d)));
+				stepConf(e.key === "ArrowLeft" ? -1 : 1);
 				return;
 			}
 			if (!s.optionsOpen) return;
@@ -202,6 +216,10 @@ function PendingCard({ chatId, pending }: FlashDockProps & { pending: NonNullabl
 							if (e.key === "Enter" && !e.shiftKey) {
 								e.preventDefault();
 								void submitRecall(false);
+							} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+								// One-line field: the arrows set confidence, not the caret.
+								e.preventDefault();
+								stepConf(e.key === "ArrowLeft" ? -1 : 1);
 							}
 						}}
 						className="h-8 w-full rounded-lg border bg-background px-3 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"

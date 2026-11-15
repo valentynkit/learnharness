@@ -148,3 +148,49 @@ test("b opens the note field", async () => {
 		assert.equal(calls.length, 0);
 	} finally { await done(); }
 });
+
+// Real focus: the event's target is the focused element, not the window.
+const keyOn = async (el: Element, k: string) => { await act(async () => { el.dispatchEvent(keyEvent(k)); }); };
+
+test("recall input: arrows set confidence and Enter submits, from the focused input", async () => {
+	const calls = setup({ recall: { recall: "wrong" } });
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		await keyOn(input, "ArrowRight");
+		await keyOn(input, "ArrowLeft");
+		await keyOn(input, "ArrowLeft");
+		assert.equal(host.querySelector('[data-testid="confidence-value"]')!.textContent, "30%");
+		input.value = "x";
+		await keyOn(input, "Enter");
+		assert.equal(calls[0]!.action, "recall");
+	} finally { await done(); }
+});
+
+test("a focused range keeps the dock's digits, arrows and Enter", async () => {
+	const calls = setup({ answer: { answer: ANSWER } });
+	const { host, done } = await mount(dock());
+	try {
+		// A range outside React's root stands in for the slider's focus: React's own keydown polyfill throws under linkedom.
+		const range = document.createElement("input");
+		range.setAttribute("type", "range");
+		document.body.append(range);
+		await keyOn(range, "2");
+		assert.equal(host.querySelector('[data-testid="flash-option-2"]')!.getAttribute("aria-checked"), "true");
+		await keyOn(range, "ArrowRight");
+		assert.equal(host.querySelector('[data-testid="confidence-value"]')!.textContent, "70%");
+		await keyOn(range, "Enter");
+		assert.deepEqual([calls[0]!.picks, calls[0]!.conf], [[2], 70]);
+		range.remove();
+	} finally { await done(); }
+});
+
+test("a second Enter while the answer is in flight sends one request", async () => {
+	const calls = setup({ answer: { answer: ANSWER } });
+	const { done } = await mount(dock());
+	try {
+		await key("1");
+		await act(async () => { window.dispatchEvent(keyEvent("Enter")); window.dispatchEvent(keyEvent("Enter")); });
+		assert.equal(calls.filter((c) => c.action === "answer").length, 1);
+	} finally { await done(); }
+});

@@ -18,16 +18,23 @@ async function call(body: Record<string, unknown>): Promise<string | null> {
 }
 
 /** The flash deck's seams in a practice chat: dock state, next/end, the `flash` text intercept. */
-export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown }) {
-	const { chatId, practice, nativeMessages, send } = opts;
+export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown; busy?: boolean }) {
+	const { chatId, practice, nativeMessages, send, busy = false } = opts;
 	const pending = practice ? pendingFlashOf(nativeMessages) : null;
 	const revealed = practice ? revealedFlashOf(nativeMessages) : null;
 	const deckOpen = practice && flashDeckOpen(nativeMessages);
 	const [notice, setNotice] = useState("");
 
+	const inflight = useRef(false);
 	const act = useCallback(
 		async (action: "next" | "end") => {
-			setNotice((await call({ chatId, action })) ?? "");
+			if (inflight.current) return;
+			inflight.current = true;
+			try {
+				setNotice((await call({ chatId, action })) ?? "");
+			} finally {
+				inflight.current = false;
+			}
 		},
 		[chatId],
 	);
@@ -65,7 +72,11 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		next: () => act("next"),
 		end: () => act("end"),
 		ask: (ask: "explain" | "similar") => {
-			if (revealed) void send({ type: "flash-context", toolCallId: revealed.toolCallId, ask });
+			if (!revealed || busy || inflight.current) return;
+			inflight.current = true;
+			void Promise.resolve(send({ type: "flash-context", toolCallId: revealed.toolCallId, ask })).finally(() => {
+				inflight.current = false;
+			});
 		},
 		intercept,
 	};

@@ -28,3 +28,13 @@ export function FlashEndLine({ data }: { data: { items: number; minutes: number 
 		</div>
 	);
 }
+
+/** A flash pose message holds only its card; it needs no assistant shell. */
+export function isFlashOnly(parts: readonly { type: string }[]): boolean {
+	return parts.length > 0 && parts.every((p) => p.type === "tool-flash");
+}
+
+/** The transcript face of a flash pose: the answered card line, nothing while pending. */
+export function FlashPoseRow({ parts }: { parts: readonly { type: string; state?: string; output?: unknown }[] }) {
+	return <>{parts.map((p, i) => (p.state === "output-available" ? <FlashCardLine key={i} output={p.output} /> : null))}</>;
+}

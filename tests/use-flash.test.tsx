@@ -1,0 +1,128 @@
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createRoot } from "react-dom/client";
+import { parseHTML } from "linkedom";
+import { useFlash } from "../components/use-flash.ts";
+import { FlashCardLine, FlashPoseRow, isFlashOnly } from "../components/flash-card-line.tsx";
+import { newFlashPose, newFlashResult, type FlashItem } from "../src/core/flash.ts";
+import type { LhMessage } from "../src/core/native-messages.ts";
+
+const dom = parseHTML("<html><body></body></html>");
+Object.assign(globalThis, { window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+
+const ITEM: FlashItem = { token: "t1", gist: "Sliding window", phrasing: "p", kind: "k", recall: false, multi: false, options: [{ n: 1, text: "a" }, { n: 2, text: "b" }], minutes: 3 };
+const ANSWER = { correct: false, recalled: null, key: ["a"], why: "w", rebuttal: "r", title: "T", rating: 1, recall: null, fade: false };
+const pose = newFlashPose(ITEM) as unknown as LhMessage;
+const callId = ((pose as unknown as { content: { id: string }[] }).content[0]!).id;
+const result = (over: { conf?: number; correct?: boolean } = {}) =>
+	newFlashResult(callId, { item: ITEM, answer: { ...ANSWER, correct: over.correct ?? false }, picks: [2], dontKnow: false, conf: over.conf ?? 100, secs: 3 }) as unknown as LhMessage;
+
+type Flash = ReturnType<typeof useFlash>;
+function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boolean }) {
+	const sent: unknown[] = [];
+	const posts: Record<string, unknown>[] = [];
+	let status = 200;
+	(globalThis as Record<string, unknown>).fetch = async (_u: string, init: { body: string }) => {
+		posts.push(JSON.parse(init.body));
+		return new Response(JSON.stringify(status === 200 ? {} : { error: "finish or dismiss the problem first" }), { status });
+	};
+	let api!: Flash;
+	const Probe = (p: { messages: LhMessage[]; busy?: boolean }) => {
+		api = useFlash({ chatId: "c1", practice: opts.practice ?? true, nativeMessages: p.messages, send: (i) => { sent.push(i); }, busy: p.busy });
+		return <p data-testid="notice">{api.notice}</p>;
+	};
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	return {
+		sent, posts, host, setStatus: (s: number) => { status = s; },
+		get api() { return api; },
+		render: async (messages: LhMessage[], busy = opts.busy) => act(async () => root.render(<Probe messages={messages} busy={busy} />)),
+		done: async () => { await act(async () => root.unmount()); host.remove(); },
+	};
+}
+
+test("intercept: `flash` posts next in practice, other text and non-practice chats are left alone", async () => {
+	const h = harness({ messages: [] });
+	await h.render([]);
+	try {
+		assert.equal(h.api.intercept("hello"), false);
+		await act(async () => { assert.equal(h.api.intercept("  Flash "), true); });
+		assert.deepEqual(h.posts, [{ chatId: "c1", action: "next" }]);
+	} finally { await h.done(); }
+	const other = harness({ practice: false, messages: [] });
+	await other.render([]);
+	try {
+		assert.equal(other.api.intercept("flash"), false);
+		assert.equal(other.posts.length, 0);
+	} finally { await other.done(); }
+});
+
+test("a 409 from next shows the route's error as the notice", async () => {
+	const h = harness({ messages: [] });
+	h.setStatus(409);
+	await h.render([]);
+	try {
+		await act(async () => { h.api.intercept("flash"); });
+		assert.equal(h.host.querySelector('[data-testid="notice"]')!.textContent, "finish or dismiss the problem first");
+	} finally { await h.done(); }
+});
+
+test("a confident miss answered in this mount is probed once", async () => {
+	const h = harness({ messages: [pose] });
+	await h.render([pose]);
+	try {
+		await h.render([pose, result()]);
+		await h.render([pose, result()]);
+		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "confident-error" }]);
+	} finally { await h.done(); }
+});
+
+test("no probe for a card already revealed on mount, a hit, or lower confidence", async () => {
+	const mounted = harness({ messages: [pose, result()] });
+	await mounted.render([pose, result()]);
+	const hit = harness({ messages: [pose] });
+	await hit.render([pose]);
+	const low = harness({ messages: [pose] });
+	await low.render([pose]);
+	try {
+		await hit.render([pose, result({ correct: true })]);
+		await low.render([pose, result({ conf: 70 })]);
+		assert.deepEqual([mounted.sent, hit.sent, low.sent], [[], [], []]);
+	} finally { await mounted.done(); await hit.done(); await low.done(); }
+});
+
+test("ask sends the context for the revealed card, and is a no-op while busy", async () => {
+	const h = harness({ messages: [pose, result({ conf: 50 })] });
+	await h.render([pose, result({ conf: 50 })]);
+	try {
+		await h.render([pose, result({ conf: 50 })], true);
+		h.api.ask("explain");
+		assert.deepEqual(h.sent, []);
+		await h.render([pose, result({ conf: 50 })], false);
+		await act(async () => { h.api.ask("explain"); });
+		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "explain" }]);
+	} finally { await h.done(); }
+});
+
+test("a pending flash pose renders nothing; an answered one renders only its card line", async () => {
+	const part = (state: string, output?: unknown) => ({ type: "tool-flash", state, output });
+	assert.equal(isFlashOnly([part("input-available")]), true);
+	assert.equal(isFlashOnly([{ type: "text" }, part("input-available")]), false);
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	try {
+		await act(async () => root.render(<FlashPoseRow parts={[part("input-available")]} />));
+		assert.equal(host.children.length, 0);
+		const details = { item: ITEM, answer: { ...ANSWER, correct: true }, picks: [1], dontKnow: false, conf: 50, secs: 2 };
+		await act(async () => root.render(<FlashPoseRow parts={[part("output-available", details)]} />));
+		assert.equal(host.children.length, 1);
+		assert.ok(host.querySelector('[data-testid="flash-card-line"]'));
+		assert.match(host.textContent!, /Sliding window/);
+		await act(async () => root.render(<FlashCardLine output={{ item: ITEM, picks: [], dontKnow: false, conf: 50, secs: 0, ended: true }} />));
+		assert.equal(host.children.length, 0);
+	} finally { await act(async () => root.unmount()); host.remove(); }
+});
