@@ -53,6 +53,11 @@ import { parseQuestionInput } from "./tool-parts.ts";
 export const INTERRUPTED_TEXT =
 	"The question was interrupted — the learner never answered; continue without holding a result for it.";
 
+/** The flash deck's tool name and assistant stamp (re-exported by flash.ts;
+ *  defined here so the fold below needs no import cycle). */
+export const FLASH_TOOL = "flash";
+export const FLASH_MODEL_STAMP = "synthetic-flash";
+
 // ─── The record's message type ───────────────────────────────────────────────
 
 /**
@@ -76,6 +81,8 @@ export interface LhMarkerMessage {
 		| "practice-thinking"
 		| "practice-next"
 		| "problem-dismissed"
+		| "flash-context"
+		| "flash-end"
 		| "compaction";
 	/** The model-facing text ("" for plan blocks — UI-only). */
 	content: string;
@@ -626,7 +633,7 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			const marker = m as LhMarkerMessage;
 			// UI-only markers: plan blocks, and problem dismissals (the
 			// synthesized conclude pair carries the model's face).
-			if (marker.customType === "plan-block" || marker.customType === "problem-dismissed") continue;
+			if (marker.customType === "plan-block" || marker.customType === "problem-dismissed" || marker.customType === "flash-end") continue;
 			// The head supersedes every compaction marker, not only its own
 			// stored position. Without a resolved head, preserve the existing
 			// full-history fallback, including the summary text.
@@ -638,6 +645,10 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			});
 			continue;
 		}
+		// The flash deck never reaches the model: poses and results are skipped
+		// before the repair loop so no interrupted result is synthesized.
+		if (role === "assistant" && (m as AssistantMessage).model === FLASH_MODEL_STAMP) continue;
+		if (role === "toolResult" && (m as ToolResultMessage).toolName === FLASH_TOOL) continue;
 		// Strip app-only id/CLI context metadata: the wire carries the native shape only.
 		const { id: _id, cliContextWindow: _cliContextWindow, ...native } = m as LhMessage;
 		out.push(native as Message);
@@ -846,8 +857,8 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "practice-next"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "compaction"].includes(message.customType) ? "neutral" : "unrecognizable";
+		if (["practice-thinking", "practice-next", "flash-context"].includes(message.customType)) return "learner";
+		return ["graph-context", "plan-block", "problem-dismissed", "flash-end", "compaction"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
 		if (message.isError && (message.details as { questionRecovery?: unknown } | null)?.questionRecovery === true) {
@@ -883,7 +894,9 @@ export function reconstructRequestCause(messages: readonly LhMessage[]): Reconst
 			if (seen.has(id)) { if (seen.get(id) !== value) triggers.push("unrecognizable"); continue; }
 			seen.set(id, value);
 		} else if (cause !== "neutral") triggers.push("unrecognizable");
-		if (message.role === "assistant" && !(message.provider === "synthetic" && message.api === "faux" && message.model === "synthetic-conclude" && message.content.some((b) => b.type === "toolCall" && b.name === "conclude" && b.arguments?.outcome === "dismissed"))) {
+		const syntheticConclude = message.role === "assistant" && message.provider === "synthetic" && message.api === "faux" && message.model === "synthetic-conclude" && message.content.some((b) => b.type === "toolCall" && b.name === "conclude" && b.arguments?.outcome === "dismissed");
+		const flashPose = message.role === "assistant" && message.provider === "synthetic" && message.api === "faux" && message.model === FLASH_MODEL_STAMP && message.content.some((b) => b.type === "toolCall" && b.name === FLASH_TOOL);
+		if (message.role === "assistant" && !syntheticConclude && !flashPose) {
 			inherited = resolve(); triggers = [];
 		} else if (cause !== "neutral") triggers.push(cause);
 		history.push(message);
@@ -916,6 +929,7 @@ export function needsContinuation(messages: readonly LhMessage[]): boolean {
 	}
 	const owner = messages[start - 1];
 	if (!owner || (owner as { role?: string }).role !== "assistant") return false;
+	if ((owner as AssistantMessage).model === FLASH_MODEL_STAMP) return false;
 	const content = (owner as { content?: unknown }).content;
 	if (!Array.isArray(content)) return false;
 	const results = messages.slice(start) as ToolResultMessage[];
