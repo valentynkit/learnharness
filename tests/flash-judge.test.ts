@@ -92,7 +92,11 @@ test("sends no tools, the exact system prompt, and the card in the user message"
 	await judgeRecall(engine, input, "the smaller wall");
 	const ctx = JSON.stringify(seen[0]!.context);
 	assert.ok(ctx.includes(JSON.stringify(JUDGE_SYSTEM_PROMPT).slice(1, -1)));
-	assert.deepEqual((seen[0]!.context as { tools?: unknown[] }).tools ?? [], []);
+	const sent = seen[0]!.context as { tools?: unknown; messages: { role: string; toolsAdded?: unknown }[] };
+	assert.equal(sent.messages[0]!.role, "system");
+	assert.equal(sent.messages[0]!.toolsAdded, undefined);
+	assert.equal(sent.tools, undefined);
+	assert.ok(!ctx.includes("toolsAdded"));
 	for (const part of [input.gist, input.phrasing, "smaller side", input.why, "Words a right answer tends to use", "smaller, shorter", "Known wrong ideas", "sort first", 'His words: \\"the smaller wall\\"']) {
 		assert.ok(ctx.includes(part), part);
 	}
