@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, afterEach, beforeEach, describe, it } from "node:test";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-flash-route-"));
+process.env.LH_DATA_DIR = root;
+const { GET, POST } = await import("../app/api/flash/route.ts");
+const { chatStore } = await import("../src/store/chats.ts");
+const { setFlashJudgeEngine } = await import("../src/server/flash-cli.ts");
+const { beginTurn, endTurn } = await import("../src/server/turn-liveness.ts");
+const { newMessageId, newFlashPose, newFlashResult, pendingFlashOf } = await import("../src/core/index.ts");
+
+const argvLog = path.join(root, "argv.log");
+const cmd = path.join(root, "fake-learn");
+const ITEM = {
+	token: "tok-1", gist: "g", phrasing: "p", kind: "k", recall: true, multi: false,
+	options: [{ n: 1, text: "a" }, { n: 2, text: "b" }], minutes: 3,
+};
+const ANSWER = { correct: true, recalled: null, key: ["a"], why: "w", rebuttal: null, title: "t", rating: 3, recall: null, fade: false };
+
+function fake(overrides: Record<string, string> = {}) {
+	const out: Record<string, string> = {
+		peek: '{"minutes": 7}',
+		next: JSON.stringify({ item: ITEM }),
+		recall: '{"recall":"judge"}',
+		"judge-input": '{"gist":"g","phrasing":"p","keys":["k"],"why":"w","accept":[["x"]],"distractors":["d"]}',
+		answer: JSON.stringify(ANSWER),
+		flag: '{"ok": true}',
+		...overrides,
+	};
+	const cases = Object.entries(out).map(([k, v]) => `  ${k}) echo '${v}' ;;`).join("\n");
+	fs.writeFileSync(cmd, `#!/bin/sh\nprintf '%s\\n' "$*" >> "${argvLog}"\ncase "$2" in\n${cases}\nesac\n`, { mode: 0o755 });
+	process.env.LH_QUEUE_CMD = cmd;
+}
+const argv = () => (fs.existsSync(argvLog) ? fs.readFileSync(argvLog, "utf-8").trim().split("\n").filter(Boolean) : []);
+const post = (body: unknown) => POST(new Request("http://x/api/flash", { method: "POST", body: JSON.stringify(body) }));
+const newChat = (messages: unknown[] = []) => {
+	const c = chatStore.createChat("flash", "practice");
+	if (messages.length) chatStore.saveMessages(c.id, messages as never);
+	return c.id;
+};
+const msgs = (id: string) => chatStore.getChat(id)!.messages as { role: string; customType?: string; details?: Record<string, unknown>; toolCallId?: string }[];
+const callId = () => `call_flash_${(newFlashPose(ITEM as never).content[0] as { id: string }).id.slice(-8)}`;
+
+beforeEach(() => { fs.rmSync(argvLog, { force: true }); });
+afterEach(() => { delete process.env.LH_QUEUE_CMD; setFlashJudgeEngine(null); });
+after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+describe("/api/flash", () => {
+	it("GET returns minutes and 0 when read-only", async () => {
+		fake();
+		assert.deepEqual(await (await GET()).json(), { minutes: 7 });
+		delete process.env.LH_QUEUE_CMD;
+		assert.deepEqual(await (await GET()).json(), { minutes: 0 });
+	});
+
+	it("next appends one pose and is idempotent while it is pending", async () => {
+		fake();
+		const id = newChat();
+		assert.deepEqual(await (await post({ chatId: id, action: "next" })).json(), { item: ITEM });
+		assert.deepEqual(await (await post({ chatId: id, action: "next" })).json(), { item: ITEM });
+		assert.equal(msgs(id).length, 1);
+		assert.deepEqual(argv(), ["flash next"]);
+	});
+
+	it("next refuses during an active problem, a running turn, a dangling question, and appends nothing", async () => {
+		fake();
+		const ask = (m: unknown[]) => post({ chatId: newChat(m), action: "next" });
+		const quiz = { id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id: "q1", name: "quiz", arguments: { question: "Q?", options: [{ label: "a" }, { label: "b" }], correctAnswer: "a", explanation: "e" } }] };
+		const r1 = await ask([quiz]);
+		assert.equal(r1.status, 409);
+		assert.equal((await r1.json() as { error: string }).error, "answer the question first");
+		const running = newChat();
+		beginTurn(running);
+		try {
+			const r2 = await post({ chatId: running, action: "next" });
+			assert.equal(r2.status, 409);
+			assert.equal((await r2.json() as { error: string }).error, "a turn is running");
+			assert.equal(msgs(running).length, 0);
+		} finally { endTurn(running); }
+		assert.deepEqual(argv(), []);
+	});
+
+	it("next with no item closes an open run with flash-end", async () => {
+		fake({ next: '{"item": null, "reason": "none due"}' });
+		const pose = newFlashPose(ITEM as never);
+		const id = newChat([pose, newFlashResult(callId(), { item: ITEM as never, picks: [1], dontKnow: false, conf: 50, secs: 2 })]);
+		const body = await (await post({ chatId: id, action: "next" })).json() as { end: { items: number } };
+		assert.equal(body.end.items, 1);
+		assert.equal(msgs(id).at(-1)!.customType, "flash-end");
+		const empty = newChat();
+		assert.deepEqual(await (await post({ chatId: empty, action: "next" })).json(), { end: null });
+		assert.equal(msgs(empty).length, 0);
+	});
+
+	it("answer passes token, picks, conf and recall to the CLI and appends the result", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const res = await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1, 2], dontKnow: false, conf: 70, secs: 12, said: "my words", recall: "partial", recallWhy: "close", confRecall: 30 });
+		assert.deepEqual(await res.json(), { answer: ANSWER });
+		assert.equal(argv().at(-1), "flash answer --token tok-1 --choice=1 --choice=2 --conf=70 --secs=12 --said my words --recall=partial --recall-why close --conf-recall=30");
+		const last = msgs(id).at(-1)!;
+		assert.equal(last.role, "toolResult");
+		assert.equal(last.details!.conf, 70);
+		assert.equal(pendingFlashOf(msgs(id) as never), null);
+	});
+
+	it("answer for a call that is not pending is 400", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const res = await post({ chatId: id, action: "answer", toolCallId: "call_flash_00000000", picks: [1], dontKnow: false, conf: 70, secs: 1 });
+		assert.equal(res.status, 400);
+		assert.equal(msgs(id).length, 1);
+	});
+
+	it("recall falls back to ungraded when the judge fails", async () => {
+		fake();
+		setFlashJudgeEngine({ model: {} as never, streamFn: (() => { throw new Error("boom"); }) as never });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const res = await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" });
+		assert.deepEqual(await res.json(), { recall: "ungraded" });
+		assert.equal(msgs(id).length, 1);
+		assert.equal(argv()[1], "flash recall --token tok-1 --said x");
+	});
+
+	it("recall returns the CLI's own right or none without judging", async () => {
+		fake({ recall: '{"recall":"right"}' });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "right" });
+		assert.equal(argv().some((l) => l.includes("judge-input")), false);
+	});
+
+	it("flag marks the result", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 });
+		assert.deepEqual(await (await post({ chatId: id, action: "flag", toolCallId: callId(), note: "wrong key" })).json(), { ok: true });
+		assert.equal(msgs(id).at(-1)!.details!.flagged, true);
+		assert.equal(argv().at(-1), "flash flag --token tok-1 --note wrong key");
+	});
+
+	it("end on a pending card writes an ended result", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const body = await (await post({ chatId: id, action: "end" })).json() as { end: { items: number } };
+		assert.equal(body.end.items, 1);
+		const m = msgs(id);
+		assert.equal(m.at(-2)!.details!.ended, true);
+		assert.equal(m.at(-1)!.customType, "flash-end");
+		assert.deepEqual(argv(), ["flash next"]);
+		const idle = newChat();
+		assert.deepEqual(await (await post({ chatId: idle, action: "end" })).json(), { end: null });
+		assert.equal(msgs(idle).length, 0);
+	});
+
+	it("bad conf, bad toolCallId, two-line text, unknown and non-practice chats are rejected", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const ok = { chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 };
+		for (const patch of [{ conf: 42 }, { toolCallId: "call_flash_xyz" }, { said: "a\nb" }, { picks: [1, 1] }, { picks: [0] }, { secs: -1 }, { recall: "great" }]) {
+			assert.equal((await post({ ...ok, ...patch })).status, 400, JSON.stringify(patch));
+		}
+		assert.equal((await post({ ...ok, chatId: "nope" })).status, 404);
+		const teach = chatStore.createChat("teach").id;
+		assert.equal((await post({ ...ok, chatId: teach })).status, 400);
+		assert.equal(argv().filter((l) => l.startsWith("flash answer")).length, 0);
+		delete process.env.LH_QUEUE_CMD;
+		assert.equal((await post(ok)).status, 501);
+	});
+
+	it("a CLI refusal is 409 with its stderr line", async () => {
+		fs.writeFileSync(cmd, "#!/bin/sh\necho 'cap reached' >&2\nexit 2\n", { mode: 0o755 });
+		process.env.LH_QUEUE_CMD = cmd;
+		const res = await post({ chatId: newChat(), action: "next" });
+		assert.equal(res.status, 409);
+		assert.deepEqual(await res.json(), { error: "cap reached" });
+	});
+});

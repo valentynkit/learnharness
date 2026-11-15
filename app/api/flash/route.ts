@@ -1,0 +1,171 @@
+/**
+ * /api/flash: the flash deck inside a practice chat. The learn CLI owns the
+ * cards and the schedule; this route appends poses, results and markers to
+ * the record without waking the agent.
+ */
+import {
+	CONFIDENCE_STOPS,
+	activeProblemOf,
+	emit,
+	flashRunStats,
+	hasUnresolvedQuestion,
+	newFlashEndMarker,
+	newFlashPose,
+	newFlashResult,
+	pendingFlashOf,
+	type FlashAnswer,
+	type FlashItem,
+	type FlashResultDetails,
+} from "@/src/core";
+import { getChat, isTurnRunning, judgeFlashRecall, runFlash, stores } from "@/src/server";
+
+export const dynamic = "force-dynamic";
+
+const MAX_TEXT = 300;
+const CALL_ID = /^call_flash_[0-9a-f]{8}$/;
+const RECALLS = new Set(["right", "partial", "wrong", "none", "ungraded"]);
+
+const bad = (error: string, status = 400) => Response.json({ error }, { status });
+
+/** A one-line string up to MAX_TEXT chars, or undefined when absent; null when invalid. */
+function line(v: unknown): string | undefined | null {
+	if (v === undefined || v === null) return undefined;
+	if (typeof v !== "string" || v.length > MAX_TEXT || /[\r\n]/.test(v)) return null;
+	return v;
+}
+
+const stop = (v: unknown): v is number => typeof v === "number" && CONFIDENCE_STOPS.includes(v);
+
+export async function GET() {
+	const r = await runFlash(["peek"]);
+	const minutes = r.ok ? (r.json as { minutes?: unknown }).minutes : 0;
+	return Response.json({ minutes: typeof minutes === "number" ? minutes : 0 });
+}
+
+export async function POST(req: Request) {
+	if (!process.env.LH_QUEUE_CMD) return bad("read-only", 501);
+	const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+	if (!body || typeof body !== "object") return bad("bad json");
+	const { chatId, action } = body;
+	if (typeof chatId !== "string") return bad("bad chatId");
+	const chat = getChat(chatId);
+	if (!chat) return bad("Unknown chat", 404);
+	if (chat.kind !== "practice") return bad("flash runs in practice chats only");
+
+	const save = (...appends: Parameters<typeof stores.chatStore.saveMessages>[1]) => {
+		stores.chatStore.saveMessages(chatId, [...chat.messages, ...appends]);
+		emit("record-changed", { chatId });
+	};
+	const pending = pendingFlashOf(chat.messages);
+
+	if (action === "next") {
+		if (isTurnRunning(chatId)) return bad("a turn is running", 409);
+		if (activeProblemOf(chat.messages)) return bad("finish or dismiss the problem first", 409);
+		if (hasUnresolvedQuestion(chat.messages)) return bad("answer the question first", 409);
+		if (pending) return Response.json({ item: pending.item });
+		const r = await runFlash(["next"]);
+		if (!r.ok) return bad(r.error, 409);
+		const item = (r.json as { item?: FlashItem | null }).item;
+		if (item) {
+			save(newFlashPose(item));
+			return Response.json({ item });
+		}
+		const stats = flashRunStats(chat.messages);
+		if (stats.items === 0) return Response.json({ end: null });
+		save(newFlashEndMarker(stats.items, stats.minutes));
+		return Response.json({ end: stats });
+	}
+
+	if (action === "end") {
+		if (isTurnRunning(chatId)) return bad("a turn is running", 409);
+		const appends: Parameters<typeof save> = [];
+		let messages = chat.messages;
+		if (pending) {
+			const ended = newFlashResult(pending.toolCallId, { item: pending.item, picks: [], dontKnow: false, conf: 50, secs: 0, ended: true });
+			appends.push(ended);
+			messages = [...messages, ended];
+		}
+		const stats = flashRunStats(messages);
+		if (!pending && stats.items === 0) return Response.json({ end: null });
+		appends.push(newFlashEndMarker(stats.items, stats.minutes));
+		save(...appends);
+		return Response.json({ end: stats });
+	}
+
+	const toolCallId = body.toolCallId;
+	if (typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return bad("bad toolCallId");
+
+	if (action === "recall") {
+		const said = line(body.said);
+		if (!said) return bad("bad said");
+		const token = pending?.toolCallId === toolCallId ? pending.item.token : null;
+		if (!token) return bad("that card is not pending");
+		const r = await runFlash(["recall", "--token", token, "--said", said]);
+		if (!r.ok) return bad(r.error, 409);
+		const recall = (r.json as { recall?: string }).recall;
+		if (recall === "right" || recall === "none") return Response.json({ recall });
+		const input = await runFlash(["judge-input", "--token", token]);
+		if (!input.ok) return bad(input.error, 409);
+		const verdict = await judgeFlashRecall(input.json as never, said);
+		return Response.json(verdict ? { recall: verdict.verdict, why: verdict.why } : { recall: "ungraded" });
+	}
+
+	if (action === "answer") {
+		if (isTurnRunning(chatId)) return bad("a turn is running", 409);
+		const { picks, dontKnow, conf, secs, confRecall } = body;
+		const said = line(body.said);
+		const recallWhy = line(body.recallWhy);
+		if (!Array.isArray(picks) || !picks.every((p) => Number.isInteger(p) && p >= 1 && p <= 9) || new Set(picks).size !== picks.length) return bad("bad picks");
+		if (typeof dontKnow !== "boolean") return bad("bad dontKnow");
+		if (!stop(conf)) return bad("bad conf");
+		if (confRecall !== undefined && !stop(confRecall)) return bad("bad confRecall");
+		if (typeof secs !== "number" || !(secs >= 0 && secs <= 3600)) return bad("bad secs");
+		if (said === null || recallWhy === null) return bad("bad text");
+		if (body.recall !== undefined && (typeof body.recall !== "string" || !RECALLS.has(body.recall))) return bad("bad recall");
+		if (pending?.toolCallId !== toolCallId) return bad("that card is not pending");
+
+		const args = ["answer", "--token", pending.item.token];
+		for (const p of picks as number[]) args.push(`--choice=${p}`);
+		if (dontKnow) args.push("--dont-know");
+		args.push(`--conf=${conf}`, `--secs=${secs}`);
+		if (said) args.push("--said", said);
+		if (body.recall !== undefined) args.push(`--recall=${body.recall as string}`);
+		if (recallWhy) args.push("--recall-why", recallWhy);
+		if (confRecall !== undefined) args.push(`--conf-recall=${confRecall}`);
+		const r = await runFlash(args);
+		if (!r.ok) return bad(r.error, 409);
+		const answer = r.json as FlashAnswer;
+		const details: FlashResultDetails = {
+			item: pending.item,
+			answer,
+			picks: picks as number[],
+			dontKnow,
+			conf,
+			secs,
+			...(said ? { said } : {}),
+			...(body.recall !== undefined ? { recall: body.recall as string } : {}),
+			...(recallWhy ? { recallWhy } : {}),
+			...(confRecall !== undefined ? { confRecall } : {}),
+		};
+		save(newFlashResult(toolCallId, details));
+		return Response.json({ answer });
+	}
+
+	if (action === "flag") {
+		const note = line(body.note);
+		if (!note) return bad("bad note");
+		const idx = chat.messages.findIndex((m) => m.role === "toolResult" && m.toolCallId === toolCallId && m.toolName === "flash");
+		if (idx < 0) return bad("no such card result");
+		const result = chat.messages[idx] as ReturnType<typeof newFlashResult>;
+		const details = result.details as unknown as FlashResultDetails;
+		const r = await runFlash(["flag", "--token", details.item.token, "--note", note]);
+		if (!r.ok) return bad(r.error, 409);
+		const next = [...chat.messages];
+		next[idx] = { ...result, details: { ...details, flagged: true } as never };
+		stores.chatStore.saveMessages(chatId, next);
+		emit("record-changed", { chatId });
+		return Response.json({ ok: true });
+	}
+
+	return bad("bad action");
+}
