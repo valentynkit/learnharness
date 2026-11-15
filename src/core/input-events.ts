@@ -29,7 +29,8 @@
  */
 
 import type { QuestionAnswerData } from "./question-core.ts";
-import type { LhMessage } from "./native-messages.ts";
+import { newFlashContextMarker, type FlashResultDetails } from "./flash.ts";
+import { FLASH_TOOL, type LhMessage } from "./native-messages.ts";
 import {
 	activeProblemOf,
 	concludedByDismissalPair,
@@ -63,7 +64,13 @@ export type ChatInput =
 	 *  explicit go-ahead during the between-problems pause — the Next
 	 *  chip or Enter on an empty composer. Practice sessions only, and
 	 *  only with nothing active (mid-problem input rides the dock). */
-	| { type: "next" };
+	| { type: "next" }
+	/** A flash card's ask after reveal: the server builds the marker from the
+	 *  stored result, so no card text rides the input. */
+	| { type: "flash-context"; toolCallId: string; ask: FlashAsk };
+
+const FLASH_ASKS = ["explain", "similar", "confident-error"] as const;
+type FlashAsk = (typeof FLASH_ASKS)[number];
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
  *  Wave C (2026-09-26): the idle wake carries EVERY queued marker as its
@@ -197,6 +204,14 @@ export function parseChatInput(input: unknown): ChatInput {
 			return { type: "thinking", problemCallId: i.problemCallId, text: i.text };
 		case "next":
 			return { type: "next" };
+		case "flash-context":
+			if (typeof i.toolCallId !== "string" || i.toolCallId.length === 0) {
+				throw new ChatInputError("flash-context input requires toolCallId");
+			}
+			if (!FLASH_ASKS.includes(i.ask as FlashAsk)) {
+				throw new ChatInputError("flash-context input requires ask explain, similar or confident-error");
+			}
+			return { type: "flash-context", toolCallId: i.toolCallId, ask: i.ask as FlashAsk };
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -252,6 +267,16 @@ export function inputAppends(
 				throw new ChatInputError("next input requires no active problem");
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
+		}
+		case "flash-context": {
+			const result = record.messages.find(
+				(m) => m.role === "toolResult" && m.toolName === FLASH_TOOL && m.toolCallId === input.toolCallId,
+			);
+			const details = (result as { details?: unknown } | undefined)?.details as FlashResultDetails | undefined;
+			if (!details?.answer || details.ended) {
+				throw new ChatInputError("flash-context input targets no answered flash card");
+			}
+			return [newFlashContextMarker(details, input.ask)];
 		}
 	}
 }

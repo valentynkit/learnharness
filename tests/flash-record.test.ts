@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { ChatInputError, inputAppends, parseChatInput } from "../src/core/input-events.ts";
 import { estimateMessageTokens, serializeForSummary } from "../src/core/compaction.ts";
 import {
 	activeProblemOf,
@@ -144,5 +145,44 @@ describe("flash record", () => {
 		assert.ok(text.includes("hi"));
 		assert.equal(estimateMessageTokens(pose), 0);
 		assert.equal(estimateMessageTokens(deck[2]!), 0);
+	});
+});
+
+describe("flash-context input", () => {
+	const answered = (d = details()) => {
+		const pose = newFlashPose(item());
+		return { id: callIdOf(pose), messages: [user("go"), pose, newFlashResult(callIdOf(pose), d)] as LhMessage[] };
+	};
+
+	it("parses and appends one marker", () => {
+		const { id, messages } = answered();
+		const input = parseChatInput({ type: "flash-context", toolCallId: id, ask: "explain" });
+		assert.deepEqual(input, { type: "flash-context", toolCallId: id, ask: "explain" });
+		const out = inputAppends({ messages, kind: "practice" }, input);
+		assert.equal(out.length, 1);
+		assert.equal(nativeInputCause(out[0]!, messages), "learner");
+		assert.ok(toLlmMessages(out).some((m) => JSON.stringify(m).includes("SECRETKEY")));
+	});
+
+	it("refuses an unknown or ended card", () => {
+		const { id, messages } = answered();
+		const input = parseChatInput({ type: "flash-context", toolCallId: "nope", ask: "similar" });
+		assert.throws(() => inputAppends({ messages }, input), ChatInputError);
+		const ended = answered({ ...details(), ended: true } as FlashResultDetails);
+		assert.throws(
+			() => inputAppends({ messages: ended.messages }, { type: "flash-context", toolCallId: ended.id, ask: "similar" }),
+			ChatInputError,
+		);
+		const noAnswer = answered({ ...details(), answer: undefined });
+		assert.throws(
+			() => inputAppends({ messages: noAnswer.messages }, { type: "flash-context", toolCallId: noAnswer.id, ask: "explain" }),
+			ChatInputError,
+		);
+		assert.ok(id);
+	});
+
+	it("refuses a bad ask", () => {
+		assert.throws(() => parseChatInput({ type: "flash-context", toolCallId: "x", ask: "nope" }), ChatInputError);
+		assert.throws(() => parseChatInput({ type: "flash-context", ask: "explain" }), ChatInputError);
 	});
 });
