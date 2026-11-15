@@ -37,6 +37,12 @@ function line(v: unknown): string | undefined | null {
 	return v;
 }
 
+/** His typed answer: any length, any lines; undefined when absent, null when not a string. */
+function answerText(v: unknown): string | undefined | null {
+	if (v === undefined || v === null) return undefined;
+	return typeof v === "string" ? v : null;
+}
+
 const stop = (v: unknown): v is number => typeof v === "number" && CONFIDENCE_STOPS.includes(v);
 
 export async function GET() {
@@ -114,8 +120,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 	if (typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return bad("bad toolCallId");
 
 	if (action === "recall") {
-		const said = line(body.said);
-		if (!said) return bad("bad said");
+		const said = answerText(body.said)?.trim();
+		if (!said) return bad("type an answer, or pick No idea");
 		const card = pending?.toolCallId === toolCallId ? pending : null;
 		if (!card) return bad("that card is not pending");
 		const token = card.item.token;
@@ -138,7 +144,7 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 	if (action === "answer") {
 		if (isTurnRunning(chatId)) return bad("a turn is running", 409);
 		const { picks, dontKnow, conf, secs, confRecall } = body;
-		const said = line(body.said);
+		const said = answerText(body.said);
 		const recallWhy = line(body.recallWhy);
 		if (!Array.isArray(picks) || !picks.every((p) => Number.isInteger(p) && p >= 1 && p <= 9) || new Set(picks).size !== picks.length) return bad("bad picks");
 		if (typeof dontKnow !== "boolean") return bad("bad dontKnow");

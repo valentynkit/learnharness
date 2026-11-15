@@ -216,12 +216,22 @@ describe("/api/flash", () => {
 		assert.equal(msgs(idle).length, 0);
 	});
 
-	it("bad conf, bad toolCallId, two-line text, unknown and non-practice chats are rejected", async () => {
+	it("a long answer with line breaks reaches the CLI whole", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const said = `line one\nline two ${"y".repeat(5000)}`;
+		const res = await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1, said, recall: "wrong" });
+		assert.equal(res.status, 200);
+		assert.ok(fs.readFileSync(argvLog, "utf-8").includes(`--said ${said}`));
+	});
+
+	it("bad conf, bad toolCallId, unknown and non-practice chats are rejected", async () => {
 		fake();
 		const id = newChat();
 		await post({ chatId: id, action: "next" });
 		const ok = { chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 };
-		for (const patch of [{ conf: 42 }, { toolCallId: "call_flash_xyz" }, { said: "a\nb" }, { picks: [1, 1] }, { picks: [0] }, { secs: -1 }, { recall: "great" }]) {
+		for (const patch of [{ conf: 42 }, { toolCallId: "call_flash_xyz" }, { picks: [1, 1] }, { picks: [0] }, { secs: -1 }, { recall: "great" }]) {
 			assert.equal((await post({ ...ok, ...patch })).status, 400, JSON.stringify(patch));
 		}
 		assert.equal((await post({ ...ok, chatId: "nope" })).status, 404);

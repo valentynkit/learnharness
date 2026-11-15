@@ -96,7 +96,7 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 	const { toolCallId, item } = pending;
 	const [fallback, setFallback] = useState<Settled | null>(null);
 	const optionsOpen = !item.recall || fallback !== null;
-	const textRef = useRef<HTMLInputElement>(null);
+	const textRef = useRef<HTMLTextAreaElement>(null);
 	const [confIdx, setConfIdx] = useState(DEFAULT_CONFIDENCE_INDEX);
 	const [picks, setPicks] = useState<number[]>([]);
 	const [dontKnow, setDontKnow] = useState(false);
@@ -228,23 +228,23 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 			<p className="font-prose text-sm text-muted-foreground">{item.phrasing}</p>
 			{item.recall && !fallback && (
 				<>
-					<input
+					<textarea
 						autoFocus
 						ref={textRef}
 						disabled={busy}
-						placeholder="Say it in a line, then Enter"
+						rows={4}
+						placeholder="Explain it in your words. Enter checks, Shift+Enter new line, Alt+arrows confidence"
 						data-testid="flash-recall-input"
 						onKeyDown={(e) => {
 							if (e.key === "Enter" && !e.shiftKey) {
 								e.preventDefault();
 								void submitRecall(false);
-							} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-								// One-line field: the arrows set confidence, not the caret.
+							} else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
 								e.preventDefault();
 								stepConf(e.key === "ArrowLeft" ? -1 : 1);
 							}
 						}}
-						className="h-8 w-full rounded-lg border bg-background px-3 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						className="min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 					/>
 					<ConfidenceSlider idx={confIdx} onChange={setConfIdx} />
 					<div className="flex items-center justify-between">

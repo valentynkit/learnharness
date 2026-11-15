@@ -2,13 +2,15 @@ import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createRoot } from "react-dom/client";
 import { parseHTML } from "linkedom";
-import { FlashDock } from "../components/flash-dock.tsx";
 import type { FlashAnswer, FlashItem, FlashResultDetails } from "../src/core/flash.ts";
 
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+// react-dom checks for oninput when it loads, so it is imported after the stub.
+Object.assign(dom.document, { oninput: null });
+const { createRoot } = await import("react-dom/client");
+const { FlashDock } = await import("../components/flash-dock.tsx");
 
 const ITEM: FlashItem = {
 	token: "t1", gist: "Sliding window", phrasing: "Longest run without repeats", kind: "pattern", recall: false, multi: false,
@@ -36,7 +38,7 @@ async function mount(el: React.ReactElement) {
 	return { host, done: async () => { await act(async () => root.unmount()); host.remove(); } };
 }
 // linkedom has no KeyboardEvent: a plain Event carrying the fields the handlers read.
-const keyEvent = (k: string) => Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false });
+const keyEvent = (k: string, mods: { altKey?: boolean; shiftKey?: boolean } = {}) => Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods });
 const key = async (k: string) => { await act(async () => { window.dispatchEvent(keyEvent(k)); }); };
 const noop = () => {};
 const dock = (over: Partial<React.ComponentProps<typeof FlashDock>> = {}) => (
@@ -150,20 +152,28 @@ test("b opens the note field", async () => {
 });
 
 // Real focus: the event's target is the focused element, not the window.
-const keyOn = async (el: Element, k: string) => { await act(async () => { el.dispatchEvent(keyEvent(k)); }); };
+const keyOn = async (el: Element, k: string, mods: { altKey?: boolean; shiftKey?: boolean } = {}) => { await act(async () => { el.dispatchEvent(keyEvent(k, mods)); }); };
 
-test("recall input: arrows set confidence and Enter submits, from the focused input", async () => {
+test("recall box: several lines, Alt+arrows set confidence, plain arrows move the caret, Enter submits", async () => {
 	const calls = setup({ recall: { recall: "wrong" } });
 	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
 	try {
-		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
-		await keyOn(input, "ArrowRight");
+		const input = host.querySelector<HTMLTextAreaElement>('[data-testid="flash-recall-input"]')!;
+		assert.equal(input.tagName, "TEXTAREA");
+		assert.equal(input.hasAttribute("maxlength"), false);
 		await keyOn(input, "ArrowLeft");
-		await keyOn(input, "ArrowLeft");
+		assert.equal(host.querySelector('[data-testid="confidence-value"]')!.textContent, "50%");
+		await keyOn(input, "ArrowRight", { altKey: true });
+		await keyOn(input, "ArrowLeft", { altKey: true });
+		await keyOn(input, "ArrowLeft", { altKey: true });
 		assert.equal(host.querySelector('[data-testid="confidence-value"]')!.textContent, "30%");
-		input.value = "x";
+		await keyOn(input, "Enter", { shiftKey: true });
+		assert.equal(calls.length, 0);
+		const long = `first line\nsecond line ${"x".repeat(2000)}`;
+		input.value = long;
 		await keyOn(input, "Enter");
 		assert.equal(calls[0]!.action, "recall");
+		assert.equal(calls[0]!.said, long);
 	} finally { await done(); }
 });
 
