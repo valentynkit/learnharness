@@ -1,0 +1,80 @@
+import { normalizeContext, type Message } from "@earendil-works/pi-ai";
+import type { PiEngine, ResolvedModelSpec } from "./models.ts";
+
+export interface JudgeInput {
+	gist: string;
+	phrasing: string;
+	keys: string[];
+	why: string;
+	accept: string[][];
+	distractors: string[];
+}
+
+export type JudgeVerdict = { verdict: "right" | "partial" | "wrong"; why: string };
+
+export const JUDGE_TIMEOUT_MS = 4000;
+
+/** The judge never falls back to another model: no Claude Code provider means no verdict. */
+export const FLASH_JUDGE_MODEL: ResolvedModelSpec = { provider: "claude-code", id: "sonnet", thinkingLevel: "off" };
+
+export const JUDGE_SYSTEM_PROMPT = `You grade one short typed answer to a flash card about a solved coding problem.
+Grade the idea, not the wording: a loose answer that names the right mechanism is right.
+An answer that names one of the known wrong ideas is wrong. An answer with part of the idea is partial.
+Reply with JSON only: {"verdict": "right" | "partial" | "wrong", "why": "<at most 15 words>"}`;
+
+function userMessage(input: JudgeInput, said: string): string {
+	return [
+		`Gist: ${input.gist}`,
+		`Question: ${input.phrasing}`,
+		`Key: ${input.keys.join("; ")}`,
+		`Why: ${input.why}`,
+		`Words a right answer tends to use: ${input.accept.map((group) => group.join(", ")).join(" | ")}`,
+		`Known wrong ideas: ${input.distractors.join("; ")}`,
+		`His words: ${JSON.stringify(said)}`,
+	].join("\n");
+}
+
+function parseVerdict(text: string): JudgeVerdict | null {
+	const match = text.match(/\{[^{}]*\}/);
+	if (!match) return null;
+	try {
+		const parsed = JSON.parse(match[0]) as { verdict?: unknown; why?: unknown };
+		if (parsed.verdict !== "right" && parsed.verdict !== "partial" && parsed.verdict !== "wrong") return null;
+		return { verdict: parsed.verdict, why: typeof parsed.why === "string" ? parsed.why.slice(0, 120) : "" };
+	} catch {
+		return null;
+	}
+}
+
+export async function judgeRecall(
+	engine: PiEngine,
+	input: JudgeInput,
+	said: string,
+	opts: { timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<JudgeVerdict | null> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? JUDGE_TIMEOUT_MS);
+	const onOuter = () => controller.abort();
+	if (opts.signal?.aborted) controller.abort();
+	else opts.signal?.addEventListener("abort", onOuter, { once: true });
+	try {
+		const messages: Message[] = [{ role: "user", content: userMessage(input, said), timestamp: Date.now() }];
+		const stream = engine.streamFn(engine.model, normalizeContext({ systemPrompt: JUDGE_SYSTEM_PROMPT, messages, tools: [] }), {
+			sessionId: `flash-judge-${Date.now()}`,
+			signal: controller.signal,
+		} as never);
+		for await (const event of stream) {
+			if (event.type === "done") {
+				const text = event.message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+				return parseVerdict(text);
+			}
+			if (event.type === "error") return null;
+		}
+		return null;
+	} catch {
+		return null;
+	} finally {
+		clearTimeout(timer);
+		opts.signal?.removeEventListener("abort", onOuter);
+	}
+}
