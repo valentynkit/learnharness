@@ -1,0 +1,150 @@
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createRoot } from "react-dom/client";
+import { parseHTML } from "linkedom";
+import { FlashDock } from "../components/flash-dock.tsx";
+import type { FlashAnswer, FlashItem, FlashResultDetails } from "../src/core/flash.ts";
+
+const dom = parseHTML("<html><body></body></html>");
+Object.assign(globalThis, { window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+
+const ITEM: FlashItem = {
+	token: "t1", gist: "Sliding window", phrasing: "Longest run without repeats", kind: "pattern", recall: false, multi: false,
+	options: [{ n: 1, text: "Two pointers" }, { n: 2, text: "Heap" }, { n: 3, text: "Stack" }], minutes: 5,
+};
+const ANSWER: FlashAnswer = { correct: true, recalled: null, key: ["Two pointers"], why: "Window shrinks on a repeat.", rebuttal: null, title: "Sliding window", rating: 3, recall: null, fade: false };
+const ID = "call_flash_00000001";
+
+type Call = Record<string, unknown>;
+function setup(responses: Record<string, unknown> = {}) {
+	const calls: Call[] = [];
+	(globalThis as Record<string, unknown>).fetch = async (_u: string, init: { body: string }) => {
+		const body = JSON.parse(init.body) as Call;
+		calls.push(body);
+		return new Response(JSON.stringify(responses[body.action as string] ?? {}), { status: 200 });
+	};
+	return calls;
+}
+
+async function mount(el: React.ReactElement) {
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	await act(async () => root.render(el));
+	return { host, done: async () => { await act(async () => root.unmount()); host.remove(); } };
+}
+// linkedom has no KeyboardEvent: a plain Event carrying the fields the handlers read.
+const keyEvent = (k: string) => Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false });
+const key = async (k: string) => { await act(async () => { window.dispatchEvent(keyEvent(k)); }); };
+const noop = () => {};
+const dock = (over: Partial<React.ComponentProps<typeof FlashDock>> = {}) => (
+	<FlashDock chatId="c1" pending={{ toolCallId: ID, item: ITEM }} revealed={null} onNext={noop} onAsk={noop} onEnd={noop} {...over} />
+);
+const details = (over: Partial<FlashResultDetails> = {}, answer: Partial<FlashAnswer> = {}): FlashResultDetails => ({
+	item: ITEM, answer: { ...ANSWER, ...answer }, picks: [2], dontKnow: false, conf: 70, secs: 8, ...over,
+});
+
+test("recall item shows no options until recall fails", async () => {
+	const calls = setup({ recall: { recall: "wrong", why: "no" } });
+	const recallItem = { ...ITEM, recall: true };
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: recallItem } }));
+	try {
+		assert.equal(host.querySelector('[data-testid="flash-option-1"]'), null);
+		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "a heap";
+		await act(async () => { input.dispatchEvent(keyEvent("Enter")); });
+		assert.equal(calls[0]!.action, "recall");
+		assert.ok(host.querySelector('[data-testid="flash-option-1"]'));
+		assert.match(host.textContent!, /a heap/);
+	} finally { await done(); }
+});
+
+test("fallback resets confidence to 50 and the answer carries the recall step", async () => {
+	const calls = setup({ recall: { recall: "partial", why: "close" }, answer: { answer: ANSWER } });
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "windows";
+		await key("ArrowRight");
+		await key("ArrowRight");
+		assert.equal(host.querySelector('[data-testid="confidence-value"]')!.textContent, "90%");
+		await act(async () => { input.dispatchEvent(keyEvent("Enter")); });
+		assert.equal(host.querySelector('[data-testid="confidence-value"]')!.textContent, "50%");
+		await key("2");
+		await key("Enter");
+		const a = calls.find((c) => c.action === "answer")!;
+		assert.deepEqual([a.picks, a.said, a.recall, a.recallWhy, a.confRecall, a.conf], [[2], "windows", "partial", "close", 90, 50]);
+	} finally { await done(); }
+});
+
+test("digit keys select and Enter submits with confidence", async () => {
+	const calls = setup({ answer: { answer: ANSWER } });
+	const { host, done } = await mount(dock());
+	try {
+		await key("2");
+		assert.equal(host.querySelector('[data-testid="flash-option-2"]')!.getAttribute("aria-checked"), "true");
+		await key("ArrowRight");
+		await key("Enter");
+		const a = calls[0]!;
+		assert.deepEqual([a.action, a.picks, a.dontKnow, a.conf, a.toolCallId], ["answer", [2], false, 70, ID]);
+	} finally { await done(); }
+});
+
+test("0 is don't know", async () => {
+	const calls = setup({ answer: { answer: ANSWER } });
+	const { done } = await mount(dock());
+	try {
+		await key("0");
+		await key("Enter");
+		const a = calls[0]!;
+		assert.deepEqual([a.picks, a.dontKnow], [[], true]);
+	} finally { await done(); }
+});
+
+test("multi toggles", async () => {
+	const calls = setup({ answer: { answer: ANSWER } });
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, multi: true } } }));
+	try {
+		await key("1"); await key("3"); await key("1");
+		assert.equal(host.querySelector('[data-testid="flash-option-1"]')!.getAttribute("aria-checked"), "false");
+		await key("Enter");
+		assert.deepEqual(calls[0]!.picks, [3]);
+	} finally { await done(); }
+});
+
+test("reveal shows key, why, rebuttal and title, and hides e when fade and correct", async () => {
+	setup();
+	const miss = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: details({}, { correct: false, rebuttal: "Heap ignores order.", fade: true }) } }));
+	try {
+		for (const t of ["Two pointers", "Window shrinks", "Heap ignores order.", "Sliding window"]) assert.match(miss.host.textContent!, new RegExp(t));
+		assert.match(miss.host.textContent!, /explain/);
+	} finally { await miss.done(); }
+	const hit = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: details({}, { fade: true }) } }));
+	try {
+		assert.doesNotMatch(hit.host.textContent!, /explain/);
+		assert.doesNotMatch(hit.host.textContent!, /similar/);
+	} finally { await hit.done(); }
+});
+
+test("s only on a miss", async () => {
+	setup();
+	const asks: string[] = [];
+	const hit = await mount(dock({ pending: null, onAsk: (a) => asks.push(a), revealed: { toolCallId: ID, details: details() } }));
+	try { await key("s"); await key("e"); assert.deepEqual(asks, ["explain"]); } finally { await hit.done(); }
+	const asks2: string[] = [];
+	const miss = await mount(dock({ pending: null, onAsk: (a) => asks2.push(a), revealed: { toolCallId: ID, details: details({}, { correct: false }) } }));
+	try { await key("s"); assert.deepEqual(asks2, ["similar"]); } finally { await miss.done(); }
+});
+
+test("b opens the note field", async () => {
+	const calls = setup({ flag: { ok: true } });
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: details() } }));
+	try {
+		assert.equal(host.querySelector('[data-testid="flash-note-input"]'), null);
+		await key("b");
+		assert.ok(host.querySelector('[data-testid="flash-note-input"]'));
+		assert.equal(calls.length, 0);
+	} finally { await done(); }
+});

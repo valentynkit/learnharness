@@ -59,6 +59,9 @@ import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
 import { SessionMessageNavigation } from "@/components/session-navigation";
 import { PracticeDock } from "@/components/practice-dock";
+import { FlashDock } from "@/components/flash-dock";
+import { FlashCardLine, FlashEndLine } from "@/components/flash-card-line";
+import { useFlash } from "@/components/use-flash";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
 import { TopBar } from "@/components/top-bar";
@@ -465,6 +468,7 @@ export function Chat({
 	const activeProblem = activeProblemOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
+	const flash = useFlash({ chatId, practice: kind === "practice", nativeMessages, send });
 
 	const localStream = status === "submitted" || status === "streaming";
 	const busy = localStream || turnInFlight;
@@ -592,6 +596,12 @@ export function Chat({
 	}, []);
 
 	const deliverOpeningPrompt = useCallback((prompt: string) => {
+		if (flash.intercept(prompt)) {
+			clearOpeningPrompt(chatId);
+			openingDraftRef.current = null;
+			applyText("");
+			return;
+		}
 		openingDraftRef.current = prompt;
 		// Persist uncertainty BEFORE the POST: another mount must restore,
 		// not race the still-arriving request. No storage means no auto-send.
@@ -612,7 +622,7 @@ export function Chat({
 				applyText(prompt);
 			}
 		});
-	}, [chatId, send, applyText]);
+	}, [chatId, send, applyText, flash.intercept]);
 
 	const sentInitial = useRef(false);
 	useEffect(() => {
@@ -773,10 +783,17 @@ export function Chat({
 					(b) => b.type === "toolCall" && (b.name === "problem" || b.name === "probe"),
 				),
 		);
+	// An open flash deck takes Enter-on-empty; a flash dock owns its own keys.
+	const flashNextReady = flash.deckOpen && !flash.owns && !pending && !activeProblem && !compacting && !busy;
 	const sendNext = useCallback(() => {
+		if (flash.owns) return;
+		if (flashNextReady) {
+			void flash.next();
+			return;
+		}
 		if (!nextReady) return;
 		void send({ type: "next" });
-	}, [nextReady, send]);
+	}, [nextReady, flashNextReady, flash.owns, flash.next, send]);
 
 	/* ENTER FROM ANYWHERE (owner round 16 refinement, 2026-10-06 —
 	 * keyboard-first): the move-on must not require composer focus. The
@@ -1222,6 +1239,10 @@ export function Chat({
 		if (busy || pending || compacting) return;
 		const t = textRef.current.trim();
 		if (!t) return;
+		if (flash.intercept(t)) {
+			applyText("");
+			return;
+		}
 		if (zeroKeys) {
 			setSetupOpen(true);
 			return;
@@ -1450,6 +1471,8 @@ export function Chat({
 												return <CompactionCutDivider key={pi} data={part.data as CompactionDividerData} />;
 											case "data-practice-thinking":
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
+											case "data-flash-end":
+												return <FlashEndLine key={pi} data={part.data as { items: number; minutes: number }} />;
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -1587,6 +1610,8 @@ export function Chat({
 																onOpen={() => setPlanOpen(true)}
 															/>
 														);
+													case "tool-flash":
+														return part.state === "output-available" ? <FlashCardLine key={pi} output={part.output} /> : null;
 													case "tool-quiz":
 													case "tool-probe":
 													case "tool-ask_user_question":
@@ -1669,6 +1694,7 @@ export function Chat({
 								</span>
 							)}
 							{openingError && <p role="alert" className="text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
+							{flash.notice && <p role="alert" data-testid="flash-notice" className="text-sm text-destructive">{flash.notice}</p>}
 							{error && (
 								<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
 									<span>Something went wrong: {error.message}</span>
@@ -1699,6 +1725,7 @@ export function Chat({
 					initialQuestionDraft={pending ? questionDraft(pending.key)?.form : undefined}
 					onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
 					practice={activeProblem}
+					flash={flash}
 					compactionRunning={compacting}
 					onSubmitThinking={submitThinking}
 					chatId={chatId}
@@ -1755,7 +1782,7 @@ export function Chat({
 							// The pause affordance (owner round 16): the placeholder
 							// IS the hint — empty state, exactly where Enter-on-empty
 							// applies.
-							nextProblem={nextReady}
+							nextProblem={nextReady || flashNextReady}
 							onNext={sendNext}
 							placeholder={nextReady ? "Ask anything, or press Enter for the next one." : undefined}
 						/>
@@ -1933,6 +1960,7 @@ function DockOverlay({
 	initialQuestionDraft,
 	onSaveQuestionDraft,
 	practice,
+	flash,
 	compactionRunning,
 	onSubmitThinking,
 	requiresReveal,
@@ -1966,6 +1994,8 @@ function DockOverlay({
 	 *  {toolCallId, input} — dock ownership exactly like a pending
 	 *  question (the composer is replaced); null in teaching sessions. */
 	practice: { toolCallId: string; input: unknown } | null;
+	/** The flash deck (practice): its dock replaces the composer while a card is pending or revealed. */
+	flash: ReturnType<typeof useFlash>;
 	/** (commit, text) — the practice dock's two submit lanes. */
 	onSubmitThinking: (text: string) => void;
 	/** Teach-phase pending question: arrives collapsed behind the reveal button (W5). */
@@ -2074,8 +2104,8 @@ function DockOverlay({
 	// Dock ownership (the fold machine, the reserve immunity, the arrival
 	// states): a pending question OR an active practice problem — either
 	// replaces the composer and owns the band.
-	const pendingRef = useRef(!!pending || !!practice);
-	pendingRef.current = !!pending || !!practice;
+	const pendingRef = useRef(!!pending || !!practice || flash.owns);
+	pendingRef.current = !!pending || !!practice || flash.owns;
 	const requiresRevealRef = useRef(requiresReveal);
 	requiresRevealRef.current = requiresReveal;
 	const revealedRef = useRef(revealed);
@@ -2088,9 +2118,11 @@ function DockOverlay({
 	const contentRef = useRef<HTMLDivElement>(null);
 	const mode = pending
 		? `question:${pending.key}`
-		: practice
-			? `practice:${practice.toolCallId}`
-			: "chat";
+		: flash.pending || flash.revealed
+			? `flash:${(flash.pending ?? flash.revealed)!.toolCallId}`
+			: practice
+				? `practice:${practice.toolCallId}`
+				: "chat";
 
 	// The plan marginalia's flank width (owner, plan-placement round): from
 	// the DOCK container's right edge to the block's right edge — the bare
@@ -2155,7 +2187,7 @@ function DockOverlay({
 	const [sbInset, setSbInset] = useState(0);
 	useDockHeight({
 		scrollRef, blockRef, viewportRef, bodyRef, shellRef, contentRef,
-		expanded, enabled: !!pending || !!practice, mode, onScrollbarInset: setSbInset, onHeight: offer,
+		expanded, enabled: !!pending || !!practice || flash.owns, mode, onScrollbarInset: setSbInset, onHeight: offer,
 	});
 
 	// GROWTH MUTE (owner round, 2026-10-05 — the generation churn): during a
@@ -2321,7 +2353,7 @@ function DockOverlay({
 	// term (the fold) belongs to EVERY docked variant — question AND
 	// practice (owner fix, 2026-10-06). Typing growth keeps the key and
 	// never animates; the fold/unfold morphs like teaching always has.
-	const stateKey = dockStateKey(mode, !!pending || !!practice, expanded);
+	const stateKey = dockStateKey(mode, !!pending || !!practice || flash.owns, expanded);
 	const prevRef = useRef<{ key: string; height: number } | null>(null);
 	useIsoLayoutEffect(() => {
 		const el = shellRef.current;
@@ -2395,7 +2427,9 @@ function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
-							{pending ? (
+							{flash.owns && !pending ? (
+								<FlashDock chatId={chatId} pending={flash.pending} revealed={flash.revealed} onNext={flash.next} onAsk={flash.ask} onEnd={flash.end} />
+							) : pending ? (
 								<QuestionDock
 									toolName={pending.tool as "quiz" | "probe" | "ask_user_question" | "explain" | "recall"}
 									toolCallId={pending.toolCallId}
