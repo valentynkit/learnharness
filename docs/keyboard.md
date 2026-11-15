@@ -89,6 +89,9 @@ While a select question is expanded and active:
 
 - **↑/↓** walk answer rows: options first, then **I don't know** (quiz) or
   **Other…** (ask). The walk stops at either end; it does not wrap.
+- **1-9** act on the nth displayed option exactly like walking to it and
+  pressing Space; **0** acts on **I don't know** (quiz). Digits stay text in
+  typing fields.
 - **Space** acts like clicking the walked row: toggles a multi-select option or
   picks a single-select option. Selecting Other focuses its input; Space on an
   already selected Other row deselects it without erasing its text.

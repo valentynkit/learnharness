@@ -130,3 +130,62 @@ test("saving a unique live question preserves its mounted form and selection", a
 		assert.ok(host.querySelector('[role="radio"][aria-checked="true"]'));
 	} finally { await act(async () => root.unmount()); host.remove(); }
 });
+
+// Digit keys in the dock: same path as walk + Space, typing surfaces keep text.
+async function digitHarness(multi: boolean, run: (host: HTMLElement, press: (key: string, target?: EventTarget) => Promise<void>) => Promise<void>) {
+	(dom.window.HTMLElement.prototype as { scrollIntoView?: () => void }).scrollIntoView ??= () => {};
+	const host = document.createElement("div"); document.body.append(host);
+	const root = createRoot(host);
+	const input = { question: "Pick", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }, { label: "C", value: "c" }],
+		correctAnswer: multi ? ["a", "b"] : "a", explanation: "x", ...(multi ? { multiSelect: true } : {}) } as unknown as QuizToolInput;
+	const press = async (key: string, target: EventTarget = document) => {
+		await act(async () => { target.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key })); });
+	};
+	try {
+		await act(async () => root.render(<QuestionDock toolName="quiz" toolCallId="d1" input={input}
+			expanded onExpand={() => {}} onSubmit={() => {}} dictationClaim={false} />));
+		await run(host, press);
+	} finally { await act(async () => root.unmount()); host.remove(); }
+}
+// Indices of picked rows in displayed order (options, then I don't know).
+const pickedRows = (host: HTMLElement) =>
+	[...host.querySelectorAll("[data-kbdrow]")]
+		.filter(el => el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-pressed") === "true")
+		.map(el => Number(el.getAttribute("data-kbdrow")));
+
+test("digit selects row n", async () => {
+	await digitHarness(false, async (host, press) => {
+		await press("2");
+		assert.deepEqual(pickedRows(host), [1]);
+		await press("3");
+		assert.deepEqual(pickedRows(host), [2]);
+	});
+});
+
+test("digit toggles on multi", async () => {
+	await digitHarness(true, async (host, press) => {
+		await press("1"); await press("3");
+		assert.deepEqual(pickedRows(host), [0, 2]);
+		await press("1");
+		assert.deepEqual(pickedRows(host), [2]);
+	});
+});
+
+test("0 selects I don't know", async () => {
+	await digitHarness(false, async (host, press) => {
+		await press("1");
+		await press("0");
+		assert.deepEqual(pickedRows(host), [3]);
+	});
+});
+
+test("digits typed in the thinking field stay text", async () => {
+	await digitHarness(false, async (host, press) => {
+		const field = document.createElement("textarea");
+		host.append(field);
+		await press("1", field);
+		assert.deepEqual(pickedRows(host), []);
+		await press("1");
+		assert.deepEqual(pickedRows(host), [0]);
+	});
+});

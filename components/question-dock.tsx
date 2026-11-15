@@ -510,7 +510,15 @@ function QuestionDockForm({
 			// Keys from a typing surface keep their meaning (arrows move
 			// the caret, space types).
 			if (typing || modded) return;
-			if (e.key === "ArrowDown") {
+			if (/^[0-9]$/.test(e.key)) {
+				// Digits act on the displayed row like walk-then-Space: 1-9 are
+				// options, 0 is the quiz's "I don't know".
+				const idx = e.key === "0" ? (kind === "quiz" ? optionCount : -1) : Number(e.key) - 1;
+				if (idx < 0 || idx > optionCount || (idx === optionCount && kind !== "quiz")) return;
+				e.preventDefault();
+				setKbdIdx(idx);
+				kbdAct(idx);
+			} else if (e.key === "ArrowDown") {
 				e.preventDefault();
 				const next = Math.min((kbdIdx ?? -1) + 1, rowCount - 1);
 				setKbdIdx(next);
