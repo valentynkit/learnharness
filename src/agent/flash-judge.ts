@@ -18,8 +18,9 @@ export const JUDGE_TIMEOUT_MS = 4000;
 export const FLASH_JUDGE_MODEL: ResolvedModelSpec = { provider: "claude-code", id: "sonnet", thinkingLevel: "off" };
 
 export const JUDGE_SYSTEM_PROMPT = `You grade one short typed answer to a flash card about a solved coding problem.
-Grade the idea, not the wording: a loose answer that names the right mechanism is right.
-An answer that names one of the known wrong ideas is wrong. An answer with part of the idea is partial.
+Grade the idea, not the wording. A short or loose answer that states the deciding mechanism is right, even if it leaves out the why or a side detail.
+It is wrong if it names one of the known wrong ideas, or uses the key's words with roles, order, direction, side or condition reversed or changed.
+It is partial only when the deciding mechanism itself is half there.
 Reply with JSON only: {"verdict": "right" | "partial" | "wrong", "why": "<at most 15 words>"}`;
 
 function userMessage(input: JudgeInput, said: string): string {

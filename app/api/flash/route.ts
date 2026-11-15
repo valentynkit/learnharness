@@ -108,11 +108,13 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		const r = await runFlash(["recall", "--token", token, "--said", said]);
 		if (!r.ok) return bad(r.error, 409);
 		const recall = (r.json as { recall?: string }).recall;
-		if (recall === "right" || recall === "none") return Response.json({ recall });
+		if (recall === "none") return Response.json({ recall });
 		const input = await runFlash(["judge-input", "--token", token]);
 		if (!input.ok) return bad(input.error, 409);
 		const verdict = await judgeFlashRecall(input.json as never, said);
-		return Response.json(verdict ? { recall: verdict.verdict, why: verdict.why } : { recall: "ungraded" });
+		if (verdict) return Response.json({ recall: verdict.verdict, why: verdict.why });
+		// the keyword match alone passes reversed-role answers, so it only stands in when the judge is out
+		return Response.json({ recall: recall === "right" ? "right" : "ungraded" });
 	}
 
 	if (action === "answer") {

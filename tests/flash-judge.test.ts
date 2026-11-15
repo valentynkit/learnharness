@@ -33,6 +33,19 @@ function done(text: string) {
 	};
 }
 
+test("the system prompt is the pinned text", () => {
+	assert.equal(
+		JUDGE_SYSTEM_PROMPT,
+		[
+			"You grade one short typed answer to a flash card about a solved coding problem.",
+			"Grade the idea, not the wording. A short or loose answer that states the deciding mechanism is right, even if it leaves out the why or a side detail.",
+			"It is wrong if it names one of the known wrong ideas, or uses the key's words with roles, order, direction, side or condition reversed or changed.",
+			"It is partial only when the deciding mechanism itself is half there.",
+			'Reply with JSON only: {"verdict": "right" | "partial" | "wrong", "why": "<at most 15 words>"}',
+		].join("\n"),
+	);
+});
+
 test("FLASH_JUDGE_MODEL pins Sonnet on the Claude Code provider with thinking off", () => {
 	assert.deepEqual(FLASH_JUDGE_MODEL, { provider: "claude-code", id: "sonnet", thinkingLevel: "off" });
 });

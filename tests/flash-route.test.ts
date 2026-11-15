@@ -159,11 +159,31 @@ describe("/api/flash", () => {
 		assert.equal(argv()[1], "flash recall --token tok-1 --said x");
 	});
 
-	it("recall returns the CLI's own right or none without judging", async () => {
+	const verdictEngine = (json: string) => ({ model: {} as never, streamFn: (async function* () { yield { type: "done", message: { role: "assistant", content: [{ type: "text", text: json }] } }; }) as never });
+
+	it("recall: a keyword right still goes to the judge and returns its verdict", async () => {
 		fake({ recall: '{"recall":"right"}' });
+		setFlashJudgeEngine(verdictEngine('{"verdict":"partial","why":"roles reversed"}'));
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "partial", why: "roles reversed" });
+		assert.equal(argv().some((l) => l.includes("judge-input")), true);
+	});
+
+	it("recall: a keyword right with a failing judge returns right", async () => {
+		fake({ recall: '{"recall":"right"}' });
+		setFlashJudgeEngine({ model: {} as never, streamFn: (() => { throw new Error("boom"); }) as never });
 		const id = newChat();
 		await post({ chatId: id, action: "next" });
 		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "right" });
+	});
+
+	it("recall: none never calls the judge", async () => {
+		fake({ recall: '{"recall":"none"}' });
+		setFlashJudgeEngine(verdictEngine('{"verdict":"right","why":"x"}'));
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		assert.deepEqual(await (await post({ chatId: id, action: "recall", toolCallId: callId(), said: "x" })).json(), { recall: "none" });
 		assert.equal(argv().some((l) => l.includes("judge-input")), false);
 	});
 
