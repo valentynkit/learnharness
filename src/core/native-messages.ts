@@ -58,6 +58,19 @@ export const INTERRUPTED_TEXT =
 export const FLASH_TOOL = "flash";
 export const FLASH_MODEL_STAMP = "synthetic-flash";
 
+/** A flash pose: the synthetic assistant carrying a `flash` call. */
+export function isFlashPoseMessage(m: { role?: string }): boolean {
+	const a = m as AssistantMessage;
+	return a.role === "assistant" && a.model === FLASH_MODEL_STAMP && a.content.some((b) => b.type === "toolCall" && b.name === FLASH_TOOL);
+}
+
+/** Any deck message the model must never read: pose, result, flash-end. */
+export function isFlashDeckMessage(m: { role?: string }): boolean {
+	if (isFlashPoseMessage(m)) return true;
+	if (m.role === "toolResult") return (m as ToolResultMessage).toolName === FLASH_TOOL;
+	return m.role === "custom" && (m as LhMarkerMessage).customType === "flash-end";
+}
+
 // ─── The record's message type ───────────────────────────────────────────────
 
 /**
@@ -735,7 +748,7 @@ export interface QuestionCall extends Omit<PendingQuestion, "key"> {
 export function questionCallsOf(messages: readonly LhMessage[]): QuestionCall[] {
 	for (let mi = messages.length - 1; mi >= 0; mi--) {
 		const assistant = messages[mi]!;
-		if (assistant.role !== "assistant") continue;
+		if (assistant.role !== "assistant" || isFlashPoseMessage(assistant)) continue;
 		const answered = resultIdsFrom(messages.slice(mi + 1));
 		const calls: QuestionCall[] = [];
 		for (const [contentIndex, block] of assistant.content.entries()) {

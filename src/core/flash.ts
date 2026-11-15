@@ -6,7 +6,7 @@
  */
 
 import type { AssistantMessage, JsonObject, JsonValue, ToolResultMessage } from "@earendil-works/pi-ai";
-import { FLASH_MODEL_STAMP, FLASH_TOOL, newMessageId, type LhMarkerMessage, type LhMessage } from "./native-messages.ts";
+import { FLASH_MODEL_STAMP, FLASH_TOOL, isFlashPoseMessage, newMessageId, type LhMarkerMessage, type LhMessage } from "./native-messages.ts";
 
 // Defined in native-messages.ts (its fold needs them); re-exported here.
 export { FLASH_MODEL_STAMP, FLASH_TOOL };
@@ -142,7 +142,7 @@ export function newFlashEndMarker(items: number, minutes: number): LhMarkerMessa
 }
 
 export function isFlashPose(m: LhMessage): boolean {
-	return m.role === "assistant" && m.model === FLASH_MODEL_STAMP && m.content.some((b) => b.type === "toolCall" && b.name === FLASH_TOOL);
+	return isFlashPoseMessage(m);
 }
 
 function isFlashResult(m: LhMessage): m is LhMessage & ToolResultMessage {

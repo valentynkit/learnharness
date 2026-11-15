@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { estimateMessageTokens, serializeForSummary } from "../src/core/compaction.ts";
 import {
 	activeProblemOf,
 	flashDeckOpen,
@@ -87,9 +88,17 @@ describe("flash record", () => {
 			content: [{ type: "toolCall", id: probId, name: "problem", arguments: {} }],
 		} as LhMessage;
 		const ack: LhMessage = { id: newMessageId(), role: "toolResult", toolCallId: probId, toolName: "problem", content: [{ type: "text", text: "Problem posed" }], details: null, isError: false, timestamp: 2 } as LhMessage;
-		const base = [user("go"), problem, ack];
+		const ask: LhMessage = {
+			id: newMessageId(), role: "assistant", timestamp: 3, api: "faux", provider: "synthetic", model: "m",
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			stopReason: "toolUse",
+			content: [{ type: "toolCall", id: "call_ask1", name: "ask_user_question", arguments: { question: "why?" } }],
+		} as LhMessage;
+		const base = [user("go"), problem, ack, ask];
 		const before = { q: questionCallsOf(base), p: activeProblemOf(base) };
 		assert.equal(before.p?.toolCallId, probId);
+		assert.equal(before.q.length, 1);
+		assert.equal(before.q[0]!.toolCallId, "call_ask1");
 		const withFlash = [...base, newFlashPose(item())];
 		assert.deepEqual(questionCallsOf(withFlash), before.q);
 		assert.deepEqual(activeProblemOf(withFlash), before.p);
@@ -125,5 +134,15 @@ describe("flash record", () => {
 		assert.equal(revealedFlashOf([user("go"), pose, newFlashResult(id, details())])?.toolCallId, id);
 		assert.equal(revealedFlashOf([user("go"), pose, newFlashResult(id, { ...details(), ended: true })]), null);
 		assert.equal(revealedFlashOf([user("go"), pose]), null);
+	});
+
+	it("the compaction summary and estimate skip the deck", () => {
+		const pose = newFlashPose(item());
+		const deck = [{ ...user("hi"), content: "hi" } as LhMessage, pose, newFlashResult(callIdOf(pose), details()), newFlashEndMarker(1, 1)];
+		const text = serializeForSummary(deck);
+		assert.ok(!text.includes("flash") && !text.includes("SECRETKEY"));
+		assert.ok(text.includes("hi"));
+		assert.equal(estimateMessageTokens(pose), 0);
+		assert.equal(estimateMessageTokens(deck[2]!), 0);
 	});
 });

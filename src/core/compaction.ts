@@ -37,7 +37,7 @@ import type { PlanTree } from "./contracts/plan.ts";
 import { derivePlanStatusesLh, derivedNodeStatus } from "./contracts/plan.ts";
 import { COMPACTED_HISTORY_HEADER } from "./contracts/chat.ts";
 import type { LhMessage, LhMarkerMessage } from "./native-messages.ts";
-import { newMessageId } from "./native-messages.ts";
+import { isFlashDeckMessage, newMessageId } from "./native-messages.ts";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ToolResultMessage, SystemMessage } from "@earendil-works/pi-ai";
 
@@ -84,6 +84,7 @@ export function calculateContextTokens(usage: {
  * details, escaped quotes/backslashes) inflates ~3x (measured on the
  * 2026-10-05 relational-databases incident: 84k estimated vs ~30k real). */
 export function estimateMessageTokens(message: LhMessage | AgentMessage): number {
+	if (isFlashDeckMessage(message)) return 0;
 	const content: unknown = (message as { content?: unknown }).content;
 	let chars = 0;
 	if ((message as { role?: string }).role === "assistant") {
@@ -309,6 +310,7 @@ export function keptIndexFor(messages: readonly LhMessage[], marker: LhMarkerMes
 export function serializeForSummary(messages: readonly LhMessage[]): string {
 	const lines: string[] = [];
 	for (const m of messages) {
+		if (isFlashDeckMessage(m)) continue; // the deck never reaches the model
 		const role = (m as { role?: string }).role;
 		if (role === "user") {
 			lines.push(`[LEARNER] ${(m as { content: string }).content}`);
