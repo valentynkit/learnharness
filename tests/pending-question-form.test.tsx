@@ -132,11 +132,11 @@ test("saving a unique live question preserves its mounted form and selection", a
 });
 
 // Digit keys in the dock: same path as walk + Space, typing surfaces keep text.
-async function digitHarness(multi: boolean, run: (host: HTMLElement, press: (key: string, target?: EventTarget) => Promise<void>) => Promise<void>) {
+async function digitHarness(multi: boolean, run: (host: HTMLElement, press: (key: string, target?: EventTarget) => Promise<void>) => Promise<void>, optionTotal = 3) {
 	(dom.window.HTMLElement.prototype as { scrollIntoView?: () => void }).scrollIntoView ??= () => {};
 	const host = document.createElement("div"); document.body.append(host);
 	const root = createRoot(host);
-	const input = { question: "Pick", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }, { label: "C", value: "c" }],
+	const input = { question: "Pick", options: ["a", "b", "c", "d"].slice(0, optionTotal).map(v => ({ label: v.toUpperCase(), value: v })),
 		correctAnswer: multi ? ["a", "b"] : "a", explanation: "x", ...(multi ? { multiSelect: true } : {}) } as unknown as QuizToolInput;
 	const press = async (key: string, target: EventTarget = document) => {
 		await act(async () => { target.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key })); });
@@ -188,4 +188,13 @@ test("digits typed in the thinking field stay text", async () => {
 		await press("1");
 		assert.deepEqual(pickedRows(host), [0]);
 	});
+});
+
+test("digits past the last quiz option do nothing", async () => {
+	await digitHarness(false, async (host, press) => {
+		await press("5");
+		assert.deepEqual(pickedRows(host), []);
+		await press("0");
+		assert.deepEqual(pickedRows(host), [4]);
+	}, 4);
 });

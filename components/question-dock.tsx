@@ -514,7 +514,7 @@ function QuestionDockForm({
 				// Digits act on the displayed row like walk-then-Space: 1-9 are
 				// options, 0 is the quiz's "I don't know".
 				const idx = e.key === "0" ? (kind === "quiz" ? optionCount : -1) : Number(e.key) - 1;
-				if (idx < 0 || idx > optionCount || (idx === optionCount && kind !== "quiz")) return;
+				if (idx < 0 || (e.key !== "0" && idx >= optionCount) || (e.key === "0" && kind !== "quiz")) return;
 				e.preventDefault();
 				setKbdIdx(idx);
 				kbdAct(idx);
