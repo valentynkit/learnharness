@@ -69,9 +69,20 @@ describe("/api/flash", () => {
 		fake();
 		const ask = (m: unknown[]) => post({ chatId: newChat(m), action: "next" });
 		const quiz = { id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id: "q1", name: "quiz", arguments: { question: "Q?", options: [{ label: "a" }, { label: "b" }], correctAnswer: "a", explanation: "e" } }] };
-		const r1 = await ask([quiz]);
+		const qChat = newChat([quiz]);
+		const r1 = await post({ chatId: qChat, action: "next" });
 		assert.equal(r1.status, 409);
 		assert.equal((await r1.json() as { error: string }).error, "answer the question first");
+		assert.equal(msgs(qChat).length, 1);
+		const problem = [
+			{ id: newMessageId(), role: "assistant", content: [{ type: "toolCall", id: "call_p1", name: "problem", arguments: { statement: "S", mode: "recall", modelSolution: "S" } }] },
+			{ id: newMessageId(), role: "toolResult", toolCallId: "call_p1", toolName: "problem", content: [{ type: "text", text: "Problem posed" }], details: null, isError: false, timestamp: 2 },
+		];
+		const pChat = newChat(problem);
+		const r3 = await post({ chatId: pChat, action: "next" });
+		assert.equal(r3.status, 409);
+		assert.equal((await r3.json() as { error: string }).error, "finish or dismiss the problem first");
+		assert.equal(msgs(pChat).length, 2);
 		const running = newChat();
 		beginTurn(running);
 		try {
@@ -81,6 +92,26 @@ describe("/api/flash", () => {
 			assert.equal(msgs(running).length, 0);
 		} finally { endTurn(running); }
 		assert.deepEqual(argv(), []);
+	});
+
+	it("two quick next calls issue one card", async () => {
+		fake();
+		const id = newChat();
+		const [a, b] = await Promise.all([post({ chatId: id, action: "next" }), post({ chatId: id, action: "next" })]);
+		assert.deepEqual([await a.json(), await b.json()], [{ item: ITEM }, { item: ITEM }]);
+		assert.equal(msgs(id).length, 1);
+		assert.deepEqual(argv(), ["flash next"]);
+	});
+
+	it("two quick answers record one result and the second is 400", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		const body = { chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 };
+		const [a, b] = await Promise.all([post(body), post(body)]);
+		assert.deepEqual([a.status, b.status], [200, 400]);
+		assert.equal(msgs(id).length, 2);
+		assert.equal(argv().filter((l) => l.startsWith("flash answer")).length, 1);
 	});
 
 	it("next with no item closes an open run with flash-end", async () => {

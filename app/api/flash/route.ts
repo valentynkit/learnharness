@@ -17,7 +17,7 @@ import {
 	type FlashItem,
 	type FlashResultDetails,
 } from "@/src/core";
-import { getChat, isTurnRunning, judgeFlashRecall, runFlash, stores } from "@/src/server";
+import { exclusiveFlash, getChat, isTurnRunning, judgeFlashRecall, runFlash, stores } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +46,11 @@ export async function POST(req: Request) {
 	if (!process.env.LH_QUEUE_CMD) return bad("read-only", 501);
 	const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
 	if (!body || typeof body !== "object") return bad("bad json");
+	// `recall` writes nothing; every other action reads the record only after the one before it saved.
+	return body.action === "recall" ? handle(body) : exclusiveFlash(() => handle(body));
+}
+
+async function handle(body: Record<string, unknown>): Promise<Response> {
 	const { chatId, action } = body;
 	if (typeof chatId !== "string") return bad("bad chatId");
 	const chat = getChat(chatId);

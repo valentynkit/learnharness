@@ -35,6 +35,15 @@ export function runFlash(args: string[]): Promise<FlashRun> {
 	return result;
 }
 
+let lock: Promise<unknown> = Promise.resolve();
+
+/** Runs record-changing actions one after another, so each reads the record the previous one saved. */
+export function exclusiveFlash<T>(fn: () => Promise<T>): Promise<T> {
+	const result = lock.then(fn, fn);
+	lock = result.catch(() => undefined);
+	return result;
+}
+
 let judgeEngine: PiEngine | null = null;
 
 /** Test seam: null restores the real resolution. */
