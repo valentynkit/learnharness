@@ -49,6 +49,8 @@ export interface FlashResultDetails {
 	secs: number;
 	flagged?: boolean;
 	ended?: boolean;
+	/** His crate's lib.rs, saved by the route's `code` action. */
+	code?: { crate: string; source: string; truncated: boolean };
 }
 
 /** FNV-1a 32-bit as 8 hex chars (core stays IO-free, so no node:crypto). */
@@ -99,6 +101,7 @@ const ASK_LINES = {
 	explain: "He asks you to explain this card.",
 	similar: "He asks for a similar problem.",
 	"confident-error": "He was confident and wrong on this card; probe why.",
+	code: "He asks to see the code for this card.",
 } as const;
 
 export function newFlashContextMarker(details: FlashResultDetails, ask: keyof typeof ASK_LINES): LhMarkerMessage {
@@ -117,7 +120,16 @@ export function newFlashContextMarker(details: FlashResultDetails, ask: keyof ty
 	if (details.recallWhy) lines.push(`Recall verdict: ${details.recallWhy}`);
 	lines.push(`Confidence: ${details.conf}`);
 	if (details.confRecall !== undefined) lines.push(`Recall confidence: ${details.confRecall}`);
-	lines.push(`Seconds: ${details.secs}`, ASK_LINES[ask]);
+	lines.push(`Seconds: ${details.secs}`);
+	if (ask === "code") {
+		// Tokens are <problem id>:<tell>:<n>:<seed>.
+		lines.push(`Problem: ${item.token.split(":")[0]}`);
+		const code = details.code;
+		if (code) {
+			lines.push(`His crate ${code.crate}, src/lib.rs (his tests pass on it)${code.truncated ? ", cut at the size limit" : ""}:`, "```rust", code.source, "```");
+		} else lines.push("No crate source was found for this card.");
+	}
+	lines.push(ASK_LINES[ask]);
 	return {
 		id: newMessageId(),
 		role: "custom",

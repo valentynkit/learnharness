@@ -140,6 +140,19 @@ test("s only on a miss", async () => {
 	try { await key("s"); assert.deepEqual(asks2, ["similar"]); } finally { await miss.done(); }
 });
 
+test("c asks for the code on a hit, a faded hit and a miss", async () => {
+	setup();
+	for (const ans of [{}, { fade: true }, { correct: false }]) {
+		const asks: string[] = [];
+		const h = await mount(dock({ pending: null, onAsk: (a) => asks.push(a), revealed: { toolCallId: ID, details: details({}, ans) } }));
+		try {
+			assert.match(h.host.textContent!, /code/);
+			await key("c");
+			assert.deepEqual(asks, ["code"]);
+		} finally { await h.done(); }
+	}
+});
+
 test("b opens the note field", async () => {
 	const calls = setup({ flag: { ok: true } });
 	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: details() } }));

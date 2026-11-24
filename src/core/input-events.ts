@@ -69,7 +69,7 @@ export type ChatInput =
 	 *  stored result, so no card text rides the input. */
 	| { type: "flash-context"; toolCallId: string; ask: FlashAsk };
 
-const FLASH_ASKS = ["explain", "similar", "confident-error"] as const;
+const FLASH_ASKS = ["explain", "similar", "confident-error", "code"] as const;
 type FlashAsk = (typeof FLASH_ASKS)[number];
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
@@ -209,7 +209,7 @@ export function parseChatInput(input: unknown): ChatInput {
 				throw new ChatInputError("flash-context input requires toolCallId");
 			}
 			if (!FLASH_ASKS.includes(i.ask as FlashAsk)) {
-				throw new ChatInputError("flash-context input requires ask explain, similar or confident-error");
+				throw new ChatInputError("flash-context input requires ask explain, similar, confident-error or code");
 			}
 			return { type: "flash-context", toolCallId: i.toolCallId, ask: i.ask as FlashAsk };
 		default:

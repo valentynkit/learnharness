@@ -94,10 +94,13 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		notice,
 		next: () => act("next"),
 		end: () => act("end"),
-		ask: (ask: "explain" | "similar") => {
+		ask: (ask: "explain" | "similar" | "code") => {
 			if (!revealed || busy || inflight.current) return;
 			inflight.current = true;
-			void Promise.resolve(send({ type: "flash-context", toolCallId: revealed.toolCallId, ask })).finally(release);
+			const toolCallId = revealed.toolCallId;
+			// `code` first saves his crate source on the result, so the context carries it.
+			const ready = ask === "code" ? call({ chatId, action: "code", toolCallId }) : Promise.resolve(null);
+			void ready.then(() => send({ type: "flash-context", toolCallId, ask })).finally(release);
 		},
 		intercept,
 	};

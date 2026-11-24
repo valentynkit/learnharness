@@ -114,6 +114,17 @@ test("ask sends the context for the revealed card, and is a no-op while busy", a
 	} finally { await h.done(); }
 });
 
+test("ask code posts the code action first, then sends the context", async () => {
+	const h = harness({ messages: [pose, result({ conf: 50 })] });
+	await h.render([pose, result({ conf: 50 })]);
+	try {
+		await act(async () => { h.api.ask("code"); });
+		await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+		assert.deepEqual(h.posts, [{ chatId: "c1", action: "code", toolCallId: callId }]);
+		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "code" }]);
+	} finally { await h.done(); }
+});
+
 test("a pending flash pose renders nothing; an answered one renders only its card line", async () => {
 	const part = (state: string, output?: unknown) => ({ type: "tool-flash", state, output });
 	assert.equal(isFlashOnly([part("input-available")]), true);

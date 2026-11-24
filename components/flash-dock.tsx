@@ -10,7 +10,7 @@ export interface FlashDockProps {
 	pending: { toolCallId: string; item: FlashItem } | null;
 	revealed: { toolCallId: string; details: FlashResultDetails } | null;
 	onNext(): void;
-	onAsk(ask: "explain" | "similar"): void;
+	onAsk(ask: "explain" | "similar" | "code"): void;
 	onEnd(): void;
 }
 
@@ -338,6 +338,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd }: FlashDockProps & { r
 			if (e.key === "Enter") f.onNext();
 			else if (e.key === "e" && !f.hideExplain) f.onAsk("explain");
 			else if (e.key === "s" && f.miss) f.onAsk("similar");
+			else if (e.key === "c") f.onAsk("code");
 			else if (e.key === "b") setNoting(true);
 			else if (e.key === "q") f.onEnd();
 			else return;
@@ -386,6 +387,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd }: FlashDockProps & { r
 				<span><span className={keyChip}>Enter</span> next</span>
 				{!hideExplain && <span><span className={keyChip}>e</span> explain</span>}
 				{miss && <span><span className={keyChip}>s</span> similar</span>}
+				<span><span className={keyChip}>c</span> code</span>
 				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
 				<span><span className={keyChip}>q</span> end</span>
 			</div>

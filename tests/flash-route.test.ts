@@ -28,6 +28,7 @@ function fake(overrides: Record<string, string> = {}, opts: { slow?: string[]; r
 		"judge-input": '{"gist":"g","phrasing":"p","keys":["k"],"why":"w","accept":[["x"]],"distractors":["d"]}',
 		answer: JSON.stringify(ANSWER),
 		flag: '{"ok": true}',
+		code: '{"crate":"stack/x","path":"/p/lib.rs","source":"fn x() {}","truncated":false}',
 		...overrides,
 	};
 	const cases = Object.entries(out)
@@ -199,6 +200,25 @@ describe("/api/flash", () => {
 		assert.deepEqual(await (await post({ chatId: id, action: "flag", toolCallId: callId(), note: "wrong key" })).json(), { ok: true });
 		assert.equal(msgs(id).at(-1)!.details!.flagged, true);
 		assert.equal(argv().at(-1), "flash flag --token tok-1 --note wrong key");
+	});
+
+	it("code saves his crate source on the result", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 });
+		assert.deepEqual(await (await post({ chatId: id, action: "code", toolCallId: callId() })).json(), { ok: true });
+		assert.deepEqual(msgs(id).at(-1)!.details!.code, { crate: "stack/x", source: "fn x() {}", truncated: false });
+		assert.equal(argv().at(-1), "flash code --token tok-1");
+	});
+
+	it("code with no crate source answers ok and saves nothing", async () => {
+		fake({}, { refuse: { code: "no source for stack/x" } });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 });
+		assert.deepEqual(await (await post({ chatId: id, action: "code", toolCallId: callId() })).json(), { ok: false });
+		assert.equal(msgs(id).at(-1)!.details!.code, undefined);
 	});
 
 	it("end on a pending card writes an ended result", async () => {

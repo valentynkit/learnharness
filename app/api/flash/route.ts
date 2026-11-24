@@ -206,5 +206,25 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		return Response.json({ ok: true });
 	}
 
+	if (action === "code") {
+		const idx = chat.messages.findIndex((m) => m.role === "toolResult" && m.toolCallId === toolCallId && m.toolName === "flash");
+		if (idx < 0) return bad("no such card result");
+		const details = (chat.messages[idx] as ReturnType<typeof newFlashResult>).details as unknown as FlashResultDetails;
+		const r = await runFlash(["code", "--token", details.item.token]);
+		// No crate source is not an error: the agent is told and explains without it.
+		if (!r.ok) return Response.json({ ok: false });
+		const { crate, source, truncated } = r.json as { crate: string; source: string; truncated: boolean };
+		const fresh = getChat(chatId);
+		const at = fresh?.messages.findIndex((m) => m.role === "toolResult" && m.toolCallId === toolCallId && m.toolName === "flash") ?? -1;
+		if (fresh && at >= 0) {
+			const next = [...fresh.messages];
+			const cur = (next[at] as ReturnType<typeof newFlashResult>).details as unknown as FlashResultDetails;
+			next[at] = { ...next[at]!, details: { ...cur, code: { crate, source, truncated } } as never } as never;
+			stores.chatStore.saveMessages(chatId, next);
+			emit("record-changed", { chatId });
+		}
+		return Response.json({ ok: true });
+	}
+
 	return bad("bad action");
 }

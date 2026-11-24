@@ -181,6 +181,20 @@ describe("flash-context input", () => {
 		assert.ok(id);
 	});
 
+	it("a code ask carries the problem id and his crate source", () => {
+		const it_ = item("lc.car-fleet:recognize:0:0000abcd");
+		const withCode = { ...details(it_), code: { crate: "stack/car_fleet", source: "pub fn car_fleet() {}", truncated: false } };
+		const input = parseChatInput({ type: "flash-context", toolCallId: "x", ask: "code" });
+		assert.deepEqual(input, { type: "flash-context", toolCallId: "x", ask: "code" });
+		const text = newFlashContextMarker(withCode, "code").content as string;
+		assert.match(text, /^Problem: lc\.car-fleet$/m);
+		assert.match(text, /His crate stack\/car_fleet, src\/lib\.rs/);
+		assert.ok(text.includes("pub fn car_fleet() {}"));
+		assert.match(text, /He asks to see the code for this card\./);
+		const none = newFlashContextMarker(details(it_), "code").content as string;
+		assert.match(none, /No crate source was found/);
+	});
+
 	it("refuses a bad ask", () => {
 		assert.throws(() => parseChatInput({ type: "flash-context", toolCallId: "x", ask: "nope" }), ChatInputError);
 		assert.throws(() => parseChatInput({ type: "flash-context", ask: "explain" }), ChatInputError);
