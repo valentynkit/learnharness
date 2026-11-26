@@ -100,6 +100,29 @@ test("returns null when the call throws", async () => {
 	assert.equal(await judgeRecall(engine, input, "x"), null);
 });
 
+test("onFail names why there is no verdict", async () => {
+	const reasons: string[] = [];
+	const onFail = (reason: string) => reasons.push(reason);
+	const hang = fake((_s, signal) => ({
+		[Symbol.asyncIterator]: () => ({
+			next: () => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted")))),
+		}),
+	}));
+	await judgeRecall(hang.engine, input, "x", { timeoutMs: 20, onFail });
+	await judgeRecall(fake(async function* () {
+		yield { type: "error", reason: "error", error: { errorMessage: "boom" } };
+	}).engine, input, "x", { onFail });
+	await judgeRecall(fake(done("looks right to me")).engine, input, "x", { onFail });
+	await judgeRecall({ model: {}, streamFn: () => { throw new Error("no provider"); } } as unknown as PiEngine, input, "x", { onFail });
+	assert.deepEqual(reasons, ["timeout after 20 ms", "provider error: boom", "unparsed reply: looks right to me", "threw: no provider"]);
+});
+
+test("onFail is not called when there is a verdict", async () => {
+	const reasons: string[] = [];
+	await judgeRecall(fake(done('{"verdict":"right","why":"ok"}')).engine, input, "x", { onFail: (r) => reasons.push(r) });
+	assert.deepEqual(reasons, []);
+});
+
 test("sends no tools, the exact system prompt, and the card in the user message", async () => {
 	const { engine, seen } = fake(done('{"verdict":"right","why":"ok"}'));
 	await judgeRecall(engine, input, "the smaller wall");

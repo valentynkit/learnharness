@@ -51,13 +51,22 @@ export async function judgeRecall(
 	engine: PiEngine,
 	input: JudgeInput,
 	said: string,
-	opts: { timeoutMs?: number; signal?: AbortSignal } = {},
+	opts: { timeoutMs?: number; signal?: AbortSignal; onFail?: (reason: string) => void } = {},
 ): Promise<JudgeVerdict | null> {
+	const timeoutMs = opts.timeoutMs ?? JUDGE_TIMEOUT_MS;
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? JUDGE_TIMEOUT_MS);
+	let timedOut = false;
+	const timer = setTimeout(() => {
+		timedOut = true;
+		controller.abort();
+	}, timeoutMs);
 	const onOuter = () => controller.abort();
 	if (opts.signal?.aborted) controller.abort();
 	else opts.signal?.addEventListener("abort", onOuter, { once: true });
+	const fail = (reason: string): null => {
+		opts.onFail?.(reason);
+		return null;
+	};
 	try {
 		const messages: Message[] = [{ role: "user", content: userMessage(input, said), timestamp: Date.now() }];
 		const stream = engine.streamFn(engine.model, normalizeContext({ systemPrompt: JUDGE_SYSTEM_PROMPT, messages, tools: [] }), {
@@ -67,13 +76,13 @@ export async function judgeRecall(
 		for await (const event of stream) {
 			if (event.type === "done") {
 				const text = event.message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
-				return parseVerdict(text);
+				return parseVerdict(text) ?? fail(`unparsed reply: ${text.slice(0, 80)}`);
 			}
-			if (event.type === "error") return null;
+			if (event.type === "error") return fail(`provider error: ${event.error?.errorMessage ?? event.reason}`);
 		}
-		return null;
-	} catch {
-		return null;
+		return fail("stream ended without a reply");
+	} catch (err) {
+		return fail(timedOut ? `timeout after ${timeoutMs} ms` : `threw: ${err instanceof Error ? err.message : String(err)}`);
 	} finally {
 		clearTimeout(timer);
 		opts.signal?.removeEventListener("abort", onOuter);

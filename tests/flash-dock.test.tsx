@@ -262,6 +262,28 @@ test("a stale recall asks for the next card", async () => {
 	} finally { await done(); }
 });
 
+test("a judge outage says the choice step counts as a choice-only review", async () => {
+	setup({ recall: { recall: "ungraded", fallback: true }, answer: { answer: ANSWER } });
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "x";
+		await keyOn(input, "Enter");
+		const notice = host.querySelector('[data-testid="flash-judge-out"]');
+		assert.ok(notice, "notice shown");
+		assert.match(notice!.textContent ?? "", /judge out/i);
+		assert.match(notice!.textContent ?? "", /choice-only/i);
+	} finally { await done(); }
+	setup({ recall: { recall: "wrong", why: "reversed" }, answer: { answer: ANSWER } });
+	const m = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = m.host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "x";
+		await keyOn(input, "Enter");
+		assert.equal(m.host.querySelector('[data-testid="flash-judge-out"]'), null, "no notice on a real verdict");
+	} finally { await m.done(); }
+});
+
 test("a keyword fallback verdict records that the judge was unavailable", async () => {
 	const calls = setup({ recall: { recall: "right", fallback: true }, answer: { answer: ANSWER } });
 	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));

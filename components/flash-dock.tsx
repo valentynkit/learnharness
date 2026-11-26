@@ -256,6 +256,11 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 				</>
 			)}
 			{fallback?.said && <p className="font-prose text-sm italic text-muted-foreground">You said: {fallback.said}</p>}
+			{fallback?.recallWhy === JUDGE_OUT && (
+				<p data-testid="flash-judge-out" className="font-ui text-xs text-muted-foreground">
+					Judge out, so your typed answer is not graded. Pick an option: this counts as a choice-only review.
+				</p>
+			)}
 			{optionsOpen && (
 				<>
 					<div role={item.multi ? "group" : "radiogroup"} className="flex flex-col gap-1.5">
