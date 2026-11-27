@@ -9,15 +9,18 @@ import {
 	emit,
 	flashRunStats,
 	hasUnresolvedQuestion,
+	isReviewChat,
 	newFlashEndMarker,
 	newFlashPose,
 	newFlashResult,
 	pendingFlashOf,
+	summaryOf,
 	type FlashAnswer,
 	type FlashItem,
 	type FlashResultDetails,
+	type TodayBlock,
 } from "@/src/core";
-import { exclusiveFlash, getChat, isTurnRunning, judgeFlashRecall, runFlash, stores } from "@/src/server";
+import { exclusiveFlash, getChat, isTurnRunning, judgeFlashRecall, runFlash, runLearn, stores } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +82,12 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		save(newFlashResult(card.toolCallId, { item: card.item, picks: [], dontKnow: false, conf: 50, secs: 0, ended: true }));
 	};
 	const pending = pendingFlashOf(chat.messages);
+	/** The closing marker; a Review chat keeps the day's numbers on it (a failing CLI leaves the plain one). */
+	const endMarker = async (items: number, minutes: number) => {
+		if (!isReviewChat(chat)) return newFlashEndMarker(items, minutes);
+		const r = await runLearn(["today", "--json"]);
+		return newFlashEndMarker(items, minutes, r.ok ? summaryOf(r.json as TodayBlock) : undefined);
+	};
 
 	if (action === "next") {
 		if (isTurnRunning(chatId)) return bad("a turn is running", 409);
@@ -96,7 +105,7 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		}
 		const stats = flashRunStats(chat.messages);
 		if (stats.items === 0) return Response.json({ end: null });
-		save(newFlashEndMarker(stats.items, stats.minutes));
+		save(await endMarker(stats.items, stats.minutes));
 		return Response.json({ end: stats });
 	}
 
@@ -111,7 +120,7 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		}
 		const stats = flashRunStats(messages);
 		if (!pending && stats.items === 0) return Response.json({ end: null });
-		appends.push(newFlashEndMarker(stats.items, stats.minutes));
+		appends.push(await endMarker(stats.items, stats.minutes));
 		save(...appends);
 		return Response.json({ end: stats });
 	}
@@ -169,7 +178,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 			endStale(pending);
 			return Response.json({ stale: true });
 		}
-		const answer = r.json as FlashAnswer;
+		// The CLI also returns the day's block; it rides the response, not the saved result.
+		const { today, ...answer } = r.json as FlashAnswer & { today?: TodayBlock };
 		const details: FlashResultDetails = {
 			item: pending.item,
 			answer,
@@ -183,7 +193,7 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 			...(confRecall !== undefined ? { confRecall } : {}),
 		};
 		save(newFlashResult(toolCallId, details));
-		return Response.json({ answer });
+		return Response.json(today ? { answer, today } : { answer });
 	}
 
 	if (action === "flag") {

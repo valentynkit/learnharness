@@ -6,6 +6,7 @@
  */
 
 import type { AssistantMessage, JsonObject, JsonValue, ToolResultMessage } from "@earendil-works/pi-ai";
+import type { ReviewSummary } from "./review.ts";
 import { FLASH_MODEL_STAMP, FLASH_TOOL, isFlashPoseMessage, newMessageId, type LhMarkerMessage, type LhMessage } from "./native-messages.ts";
 
 // Defined in native-messages.ts (its fold needs them); re-exported here.
@@ -141,14 +142,14 @@ export function newFlashContextMarker(details: FlashResultDetails, ask: keyof ty
 	};
 }
 
-export function newFlashEndMarker(items: number, minutes: number): LhMarkerMessage {
+export function newFlashEndMarker(items: number, minutes: number, review?: ReviewSummary): LhMarkerMessage {
 	return {
 		id: newMessageId(),
 		role: "custom",
 		customType: "flash-end",
 		content: "",
 		display: true,
-		details: { items, minutes },
+		details: { items, minutes, ...(review ? { review } : {}) },
 		timestamp: Date.now(),
 	};
 }
@@ -165,14 +166,15 @@ function isFlashEnd(m: LhMessage): boolean {
 	return m.role === "custom" && m.customType === "flash-end";
 }
 
-export function pendingFlashOf(messages: readonly LhMessage[]): { toolCallId: string; item: FlashItem } | null {
+/** `posedAt` is the pose message's timestamp: answer time runs from it, so a reload keeps it. */
+export function pendingFlashOf(messages: readonly LhMessage[]): { toolCallId: string; item: FlashItem; posedAt: number } | null {
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const m = messages[i]!;
 		if (!isFlashPose(m)) continue;
 		const call = (m as AssistantMessage).content.find((b) => b.type === "toolCall" && b.name === FLASH_TOOL);
 		if (!call || call.type !== "toolCall") continue;
 		const answered = messages.slice(i + 1).some((r) => isFlashResult(r) && r.toolCallId === call.id);
-		return answered ? null : { toolCallId: call.id, item: call.arguments as unknown as FlashItem };
+		return answered ? null : { toolCallId: call.id, item: call.arguments as unknown as FlashItem, posedAt: m.timestamp };
 	}
 	return null;
 }

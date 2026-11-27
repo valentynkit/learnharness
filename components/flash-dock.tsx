@@ -2,19 +2,48 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, isTypingSurface, type FlashItem, type FlashResultDetails } from "@/src/core";
+import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, handoffOf, isTypingSurface, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
+import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
 export interface FlashDockProps {
 	chatId: string;
-	pending: { toolCallId: string; item: FlashItem } | null;
+	/** `posedAt`: the pose message's timestamp; answer time runs from it. */
+	pending: { toolCallId: string; item: FlashItem; posedAt?: number } | null;
 	revealed: { toolCallId: string; details: FlashResultDetails } | null;
 	onNext(): void;
 	onAsk(ask: "explain" | "similar" | "code"): void;
+	/** `q`: stop for now. */
 	onEnd(): void;
+	/** The day's numbers an answer returns (Review chats). */
+	onToday?(today: TodayBlock): void;
+	/** A Review chat: the reveal shows the hand-off when Problems leaves its plan. */
+	review?: boolean;
+	today?: TodayBlock | null;
+	conceptsEnabled?: boolean;
+	/** Enter at the hand-off: start the next deck, or finish the Review. */
+	onHandoff?(): void;
 }
 
-const JUDGE_OUT = "judge unavailable";
+const JUDGE_OUT = "grader unavailable";
+const draftKey = (toolCallId: string) => `lh.flashDraft.${toolCallId}`;
+
+function readDraft(toolCallId: string): string {
+	try {
+		return globalThis.localStorage?.getItem(draftKey(toolCallId)) ?? "";
+	} catch {
+		return "";
+	}
+}
+
+function writeDraft(toolCallId: string, text: string): void {
+	try {
+		if (text) globalThis.localStorage?.setItem(draftKey(toolCallId), text);
+		else globalThis.localStorage?.removeItem(draftKey(toolCallId));
+	} catch {
+		// no storage: the draft just lives in the box
+	}
+}
 const keyChip = "rounded border border-border px-1 font-mono text-[11px] text-foreground";
 const label = "font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
@@ -92,19 +121,21 @@ interface Settled {
 	confRecall: number;
 }
 
-function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pending: NonNullable<FlashDockProps["pending"]> }) {
+function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps & { pending: NonNullable<FlashDockProps["pending"]> }) {
 	const { toolCallId, item } = pending;
 	const [fallback, setFallback] = useState<Settled | null>(null);
 	const optionsOpen = !item.recall || fallback !== null;
 	const textRef = useRef<HTMLTextAreaElement>(null);
+	// React clears textRef before an unmount's effect cleanup runs; this keeps the node for it.
+	const boxNode = useRef<HTMLTextAreaElement | null>(null);
 	const [confIdx, setConfIdx] = useState(DEFAULT_CONFIDENCE_INDEX);
 	const [picks, setPicks] = useState<number[]>([]);
 	const [dontKnow, setDontKnow] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const locked = useRef(false);
-	const t0 = useRef(Date.now());
-	const stepStart = useRef(Date.now());
+	const t0 = useRef(pending.posedAt ?? Date.now());
+	const stepStart = useRef(pending.posedAt ?? Date.now());
 	const secsSince = (t: number) => Math.min(3600, Math.round((Date.now() - t) / 1000));
 
 	const answer = useCallback(
@@ -112,6 +143,7 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 			setBusy(true);
 			setError("");
 			const r = await post({ chatId, action: "answer", toolCallId, ...extra });
+			if (r.ok && r.json.today) onToday?.(r.json.today as TodayBlock);
 			if (r.ok && r.json.stale) {
 				// The card changed under us; the route closed it, so ask for a fresh one.
 				onNext();
@@ -123,7 +155,20 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 				locked.current = false;
 			}
 		},
-		[chatId, toolCallId, onNext],
+		[chatId, toolCallId, onNext, onToday],
+	);
+
+	// The typed answer is kept per card until it is submitted; unmounting saves it for a reload.
+	const draftDone = useRef(false);
+	useEffect(() => {
+		const box = textRef.current;
+		if (box && !box.value) box.value = readDraft(toolCallId);
+	}, [toolCallId]);
+	useEffect(
+		() => () => {
+			if (!draftDone.current) writeDraft(toolCallId, boxNode.current?.value ?? "");
+		},
+		[toolCallId],
 	);
 
 	const submitRecall = async (skip: boolean) => {
@@ -134,6 +179,10 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 		setError("");
 		const secs = secsSince(t0.current);
 		const conf = CONFIDENCE_STOPS[confIdx]!;
+		if (skip) {
+			draftDone.current = true;
+			writeDraft(toolCallId, "");
+		}
 		let verdict: { recall: string; why?: string; fallback?: boolean; stale?: boolean } = { recall: "none" };
 		if (!skip) {
 			const r = await post({ chatId, action: "recall", toolCallId, said });
@@ -144,6 +193,8 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 				return;
 			}
 			verdict = r.json as typeof verdict;
+			draftDone.current = true;
+			writeDraft(toolCallId, "");
 			if (verdict.stale) {
 				onNext();
 				return;
@@ -185,9 +236,9 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			// Esc only leaves the answer box; q stops the deck.
 			if (e.key === "Escape") {
-				e.preventDefault();
-				state.current.onEnd();
+				if (isTypingSurface(e)) (e.target as HTMLElement).blur?.();
 				return;
 			}
 			if (typingTarget(e)) return;
@@ -230,11 +281,15 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 				<>
 					<textarea
 						autoFocus
-						ref={textRef}
+						ref={(el) => {
+							textRef.current = el;
+							if (el) boxNode.current = el;
+						}}
 						disabled={busy}
 						rows={4}
 						placeholder="Explain it in your words. Enter checks, Shift+Enter new line, Alt+arrows confidence"
 						data-testid="flash-recall-input"
+						onChange={(e) => writeDraft(toolCallId, e.target.value)}
 						onKeyDown={(e) => {
 							if (e.key === "Enter" && !e.shiftKey) {
 								e.preventDefault();
@@ -258,7 +313,7 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 			{fallback?.said && <p className="font-prose text-sm italic text-muted-foreground">You said: {fallback.said}</p>}
 			{fallback?.recallWhy === JUDGE_OUT && (
 				<p data-testid="flash-judge-out" className="font-ui text-xs text-muted-foreground">
-					Judge out, so your typed answer is not graded. Pick an option: this counts as a choice-only review.
+					Grader unavailable, so your typed answer is not graded. Pick an option: this counts as a choice-only review.
 				</p>
 			)}
 			{optionsOpen && (
@@ -305,14 +360,14 @@ function PendingCard({ chatId, pending, onNext, onEnd }: FlashDockProps & { pend
 			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 			<div className="flex justify-end font-ui text-xs text-muted-foreground">
 				<button type="button" data-testid="flash-end" onClick={onEnd} className="hover:text-foreground">
-					<span className={keyChip}>q</span> end
+					<span className={keyChip}>q</span> stop
 				</button>
 			</div>
 		</div>
 	);
 }
 
-function Reveal({ chatId, revealed, onNext, onAsk, onEnd }: FlashDockProps & { revealed: NonNullable<FlashDockProps["revealed"]> }) {
+function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, conceptsEnabled = CONCEPTS_ENABLED, onHandoff }: FlashDockProps & { revealed: NonNullable<FlashDockProps["revealed"]> }) {
 	const { toolCallId, details } = revealed;
 	const { item, answer } = details;
 	const [noting, setNoting] = useState(false);
@@ -321,6 +376,9 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd }: FlashDockProps & { r
 	const [error, setError] = useState("");
 	const hideExplain = !!answer?.fade && !!answer?.correct;
 	const miss = !!answer && !answer.correct;
+	const handoff = !!review && !!today && handoffOf(today, conceptsEnabled) !== null;
+	// k asks for more problems once the plan is reached; before that Enter already does.
+	const pastPlan = !!review && !!today && today.problems.state !== "in_plan" && today.problems.state !== "empty" && today.problems.left > 0;
 
 	const saveNote = async () => {
 		const n = note.trim();
@@ -334,13 +392,14 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd }: FlashDockProps & { r
 		setNoting(false);
 	};
 
-	const fns = useRef({ onNext, onAsk, onEnd, hideExplain, miss, noting });
-	fns.current = { onNext, onAsk, onEnd, hideExplain, miss, noting };
+	const fns = useRef({ onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan });
+	fns.current = { onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
 			const f = fns.current;
-			if (e.key === "Enter") f.onNext();
+			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
+			else if (e.key === "k" && f.pastPlan) f.onNext();
 			else if (e.key === "e" && !f.hideExplain) f.onAsk("explain");
 			else if (e.key === "s" && f.miss) f.onAsk("similar");
 			else if (e.key === "c") f.onAsk("code");
@@ -388,13 +447,14 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd }: FlashDockProps & { r
 				/>
 			)}
 			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{handoff && today && <ReviewHandoff today={today} conceptsEnabled={conceptsEnabled} />}
 			<div className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="flash-footer">
-				<span><span className={keyChip}>Enter</span> next</span>
+				{!handoff && <span><span className={keyChip}>Enter</span> next</span>}
 				{!hideExplain && <span><span className={keyChip}>e</span> explain</span>}
 				{miss && <span><span className={keyChip}>s</span> similar</span>}
 				<span><span className={keyChip}>c</span> code</span>
 				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
-				<span><span className={keyChip}>q</span> end</span>
+				{!handoff && <span><span className={keyChip}>q</span> stop</span>}
 			</div>
 		</div>
 	);

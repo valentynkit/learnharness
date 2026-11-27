@@ -218,25 +218,107 @@ test("a second Enter while the answer is in flight sends one request", async () 
 	} finally { await done(); }
 });
 
-test("q and Esc end a pending card, Esc also from the recall input, and a button does too", async () => {
+test("q stops a pending card and a button does too; Esc never ends the deck", async () => {
 	setup();
 	let ended = 0;
 	const { host, done } = await mount(dock({ onEnd: () => { ended++; } }));
 	try {
 		await key("q");
+		assert.equal(ended, 1);
 		await key("Escape");
-		assert.equal(ended, 2);
+		assert.equal(ended, 1);
 		await act(async () => { host.querySelector<HTMLElement>('[data-testid="flash-end"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
-		assert.equal(ended, 3);
+		assert.equal(ended, 2);
+		assert.match(host.querySelector('[data-testid="flash-end"]')!.textContent!, /stop/);
 	} finally { await done(); }
 	const typing = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } }, onEnd: () => { ended++; } }));
 	try {
 		const input = typing.host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
 		await keyOn(input, "q");
-		assert.equal(ended, 3);
+		assert.equal(ended, 2);
+		input.value = "half an answer";
 		await keyOn(input, "Escape");
-		assert.equal(ended, 4);
+		assert.equal(ended, 2);
+		assert.equal(input.value, "half an answer");
 	} finally { await typing.done(); }
+});
+
+test("answer time runs from the pose timestamp, so a reload does not shorten it", async () => {
+	const calls = setup({ answer: { answer: ANSWER } });
+	const { done } = await mount(dock({ pending: { toolCallId: ID, item: ITEM, posedAt: Date.now() - 90_000 } }));
+	try {
+		await key("1");
+		await key("Enter");
+		const secs = calls[0]!.secs as number;
+		assert.ok(secs >= 90 && secs <= 92, `secs ${secs}`);
+	} finally { await done(); }
+});
+
+test("the typed answer survives a remount and is dropped once submitted", async () => {
+	const store = new Map<string, string>();
+	Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } } });
+	const calls = setup({ recall: { recall: "wrong" } });
+	const recallItem = { ...ITEM, recall: true };
+	const first = await mount(dock({ pending: { toolCallId: ID, item: recallItem } }));
+	const input = first.host.querySelector<HTMLTextAreaElement>('[data-testid="flash-recall-input"]')!;
+	input.value = "two pointers and a set";
+	await first.done();
+	const second = await mount(dock({ pending: { toolCallId: ID, item: recallItem } }));
+	try {
+		const again = second.host.querySelector<HTMLTextAreaElement>('[data-testid="flash-recall-input"]')!;
+		assert.equal(again.value || again.textContent, "two pointers and a set");
+		await act(async () => { again.dispatchEvent(keyEvent("Enter")); });
+		assert.equal(calls[0]!.said, "two pointers and a set");
+	} finally { await second.done(); }
+	assert.equal([...store.keys()].some((k) => k.includes(ID)), false, "draft cleared after submit");
+	Reflect.deleteProperty(globalThis, "localStorage");
+});
+
+test("the answer response's today block goes to onToday", async () => {
+	const t = { date: "2026-11-27" };
+	setup({ answer: { answer: ANSWER, today: t } });
+	const seen: unknown[] = [];
+	const { done } = await mount(dock({ onToday: (b: unknown) => seen.push(b) }));
+	try {
+		await key("1");
+		await key("Enter");
+		assert.deepEqual(seen, [t]);
+	} finally { await done(); }
+});
+
+const crossed = {
+	date: "2026-11-27",
+	problems: { plan: 15, target: 15, pace: 50, done: 15, recalled: 11, helped: 3, missed: 1, confident_errors: 0, flagged: 0, left: 20, minutes_left: 0, secs: 610, state: "plan_done" },
+	concepts: { plan: 4, target: 4, pace: 260, done: 0, recalled: 0, helped: 0, missed: 0, confident_errors: 0, flagged: 0, left: 8, minutes_left: 18, secs: 0, state: "in_plan" },
+	practice: { logged: 0, solved: 0, helped: 0, gave_up: 0 },
+	next_problem: null,
+	remember: null,
+};
+
+test("hand-off: Enter starts the next deck, k asks for more problems, q stops; the card keys stay", async () => {
+	setup();
+	const log: string[] = [];
+	const props = { pending: null, review: true, today: crossed as never, conceptsEnabled: true, revealed: { toolCallId: ID, details: details({}, { correct: false }) }, onNext: () => log.push("next"), onEnd: () => log.push("end"), onHandoff: () => log.push("handoff"), onAsk: (a: string) => log.push(a) };
+	const { host, done } = await mount(dock(props));
+	try {
+		assert.ok(host.querySelector('[data-testid="review-handoff"]'));
+		await key("Enter"); await key("k"); await key("q"); await key("e");
+		assert.deepEqual(log, ["handoff", "next", "end", "explain"]);
+	} finally { await done(); }
+});
+
+test("past the plan or in it, Enter is next and k only counts past the plan", async () => {
+	setup();
+	const log: string[] = [];
+	const inPlan = { ...crossed, problems: { ...crossed.problems, state: "in_plan", done: 10 } };
+	const { host, done } = await mount(dock({ pending: null, review: true, today: inPlan as never, revealed: { toolCallId: ID, details: details() }, onNext: () => log.push("next"), onHandoff: () => log.push("handoff") }));
+	try {
+		assert.equal(host.querySelector('[data-testid="review-handoff"]'), null);
+		await key("k");
+		assert.deepEqual(log, []);
+		await key("Enter");
+		assert.deepEqual(log, ["next"]);
+	} finally { await done(); }
 });
 
 test("a stale answer asks for the next card", async () => {
@@ -262,7 +344,7 @@ test("a stale recall asks for the next card", async () => {
 	} finally { await done(); }
 });
 
-test("a judge outage says the choice step counts as a choice-only review", async () => {
+test("a grader outage says the choice step counts as a choice-only review", async () => {
 	setup({ recall: { recall: "ungraded", fallback: true }, answer: { answer: ANSWER } });
 	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
 	try {
@@ -271,7 +353,7 @@ test("a judge outage says the choice step counts as a choice-only review", async
 		await keyOn(input, "Enter");
 		const notice = host.querySelector('[data-testid="flash-judge-out"]');
 		assert.ok(notice, "notice shown");
-		assert.match(notice!.textContent ?? "", /judge out/i);
+		assert.match(notice!.textContent ?? "", /grader unavailable/i);
 		assert.match(notice!.textContent ?? "", /choice-only/i);
 	} finally { await done(); }
 	setup({ recall: { recall: "wrong", why: "reversed" }, answer: { answer: ANSWER } });
@@ -284,14 +366,14 @@ test("a judge outage says the choice step counts as a choice-only review", async
 	} finally { await m.done(); }
 });
 
-test("a keyword fallback verdict records that the judge was unavailable", async () => {
+test("a keyword fallback verdict records that the grader was unavailable", async () => {
 	const calls = setup({ recall: { recall: "right", fallback: true }, answer: { answer: ANSWER } });
 	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
 	try {
 		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
 		input.value = "x";
 		await keyOn(input, "Enter");
-		assert.equal(calls.find((c) => c.action === "answer")!.recallWhy, "judge unavailable");
+		assert.equal(calls.find((c) => c.action === "answer")!.recallWhy, "grader unavailable");
 	} finally { await done(); }
 	const calls2 = setup({ recall: { recall: "ungraded", fallback: true }, answer: { answer: ANSWER } });
 	const m = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
@@ -301,6 +383,6 @@ test("a keyword fallback verdict records that the judge was unavailable", async 
 		await keyOn(input, "Enter");
 		await key("2");
 		await key("Enter");
-		assert.equal(calls2.find((c) => c.action === "answer")!.recallWhy, "judge unavailable");
+		assert.equal(calls2.find((c) => c.action === "answer")!.recallWhy, "grader unavailable");
 	} finally { await m.done(); }
 });

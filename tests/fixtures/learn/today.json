@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-27",
+  "problems": {
+    "plan": 15,
+    "target": 15,
+    "pace": 50,
+    "done": 10,
+    "recalled": 6,
+    "helped": 3,
+    "missed": 1,
+    "confident_errors": 0,
+    "flagged": 0,
+    "left": 30,
+    "minutes_left": 5,
+    "secs": 610,
+    "state": "in_plan"
+  },
+  "concepts": {
+    "plan": 4,
+    "target": 4,
+    "pace": 260,
+    "done": 0,
+    "recalled": 0,
+    "helped": 0,
+    "missed": 0,
+    "confident_errors": 0,
+    "flagged": 0,
+    "left": 8,
+    "minutes_left": 18,
+    "secs": 0,
+    "state": "in_plan"
+  },
+  "practice": {
+    "logged": 1,
+    "solved": 1,
+    "helped": 0,
+    "gave_up": 0
+  },
+  "next_problem": "Sliding Window Maximum (239)",
+  "remember": null
+}

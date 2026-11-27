@@ -60,6 +60,7 @@ import { SessionFind } from "@/components/session-find";
 import { SessionMessageNavigation } from "@/components/session-navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { FlashDock } from "@/components/flash-dock";
+import { ReviewProgress } from "@/components/review-progress";
 import { FlashCardLine, FlashEndLine, FlashPoseRow, isFlashOnly } from "@/components/flash-card-line";
 import { useFlash } from "@/components/use-flash";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
@@ -228,9 +229,18 @@ export function Chat({
 	initialConfigured = false,
 	kind = "teach",
 	initialArchived = false,
+	review = false,
+	reviewDate,
+	autoStart = false,
 }: {
 	chatId: string;
 	title: string;
+	/** The day's Review chat (activity "review" or a legacy review title): the dock carries the progress line. */
+	review?: boolean;
+	/** The Review chat's local date (YYYY-MM-DD); a later `today` means midnight passed. */
+	reviewDate?: string;
+	/** Opened by Start review (?start=1): serve the first card on mount. */
+	autoStart?: boolean;
 	initialMessages: LhMessage[];
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;
@@ -478,7 +488,7 @@ export function Chat({
 	const busy = localStream || turnInFlight;
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
-	const flash = useFlash({ chatId, practice: kind === "practice", nativeMessages, send, busy });
+	const flash = useFlash({ chatId, practice: kind === "practice", nativeMessages, send, busy, review, autoStart });
 	// The attach handoff (stream-reattach wave): the moment a resumed
 	// stream takes over the rendering — the SDK left "ready", so
 	// submitted/streaming means chunks are flowing — localStream covers
@@ -789,16 +799,17 @@ export function Chat({
 				),
 		);
 	// An open flash deck takes Enter-on-empty; a flash dock owns its own keys.
-	const flashNextReady = flash.deckOpen && !flash.owns && !pending && !activeProblem && !compacting && !busy;
+	// (while a turn runs Enter queues it: the next card comes after the reply)
+	const flashNextReady = flash.deckOpen && !flash.owns && !pending && !activeProblem && !compacting;
 	const sendNext = useCallback(() => {
 		if (flash.owns) return;
 		if (flashNextReady) {
-			void flash.next();
+			flash.requestNext();
 			return;
 		}
 		if (!nextReady) return;
 		void send({ type: "next" });
-	}, [nextReady, flashNextReady, flash.owns, flash.next, send]);
+	}, [nextReady, flashNextReady, flash.owns, flash.requestNext, send]);
 
 	/* ENTER FROM ANYWHERE (owner round 16 refinement, 2026-10-06 —
 	 * keyboard-first): the move-on must not require composer focus. The
@@ -1703,6 +1714,7 @@ export function Chat({
 							)}
 							{openingError && <p role="alert" className="text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
 							{flash.notice && <p role="alert" data-testid="flash-notice" className="text-sm text-destructive">{flash.notice}</p>}
+							{flash.queued && <p data-testid="flash-queued" className="font-ui text-xs text-muted-foreground">next after reply</p>}
 							{error && (
 								<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
 									<span>Something went wrong: {error.message}</span>
@@ -1734,6 +1746,8 @@ export function Chat({
 					onSaveQuestionDraft={(form) => { if (pending) saveQuestionDraft(pending.key, { form }); }}
 					practice={activeProblem}
 					flash={flash}
+					review={review}
+					reviewDate={reviewDate}
 					compactionRunning={compacting}
 					onSubmitThinking={submitThinking}
 					chatId={chatId}
@@ -1969,6 +1983,8 @@ function DockOverlay({
 	onSaveQuestionDraft,
 	practice,
 	flash,
+	review,
+	reviewDate,
 	compactionRunning,
 	onSubmitThinking,
 	requiresReveal,
@@ -2004,6 +2020,9 @@ function DockOverlay({
 	practice: { toolCallId: string; input: unknown } | null;
 	/** The flash deck (practice): its dock replaces the composer while a card is pending or revealed. */
 	flash: ReturnType<typeof useFlash>;
+	/** The day's Review chat: the progress line rides the dock shell, outside the card. */
+	review: boolean;
+	reviewDate?: string;
 	/** (commit, text) — the practice dock's two submit lanes. */
 	onSubmitThinking: (text: string) => void;
 	/** Teach-phase pending question: arrives collapsed behind the reveal button (W5). */
@@ -2435,8 +2454,20 @@ function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
+							{review && <ReviewProgress today={flash.today} error={flash.todayError} chatDate={reviewDate} />}
 							{flash.owns && !pending ? (
-								<FlashDock chatId={chatId} pending={flash.pending} revealed={flash.revealed} onNext={flash.next} onAsk={flash.ask} onEnd={flash.end} />
+								<FlashDock
+									chatId={chatId}
+									pending={flash.pending}
+									revealed={flash.revealed}
+									onNext={flash.next}
+									onAsk={flash.ask}
+									onEnd={flash.end}
+									review={review}
+									today={flash.today}
+									onToday={flash.setToday}
+									onHandoff={flash.end}
+								/>
 							) : pending ? (
 								<QuestionDock
 									toolName={pending.tool as "quiz" | "probe" | "ask_user_question" | "explain" | "recall"}
