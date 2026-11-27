@@ -42,8 +42,8 @@ describe("ReviewProgress", () => {
 	});
 
 	it("Concepts slot points at /warmup while the deck is not shipped", () => {
-		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} />)), /Concepts · \/warmup in Claude Code/);
-		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} compact />)), /^P 10\/15 · \/warmup · ~5 min$/);
+		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} conceptsEnabled={false} />)), /Concepts · \/warmup in Claude Code/);
+		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} compact conceptsEnabled={false} />)), /^P 10\/15 · \/warmup · ~5 min$/);
 	});
 
 	it("a session across midnight says new day instead of resetting the bar", () => {

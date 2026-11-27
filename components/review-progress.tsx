@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { handoffOf, type DeckBlock, type TodayBlock } from "@/src/core";
 
 /** Concepts runs in Claude Code (/warmup) until the owner rules on the grader test; flipping this one constant ships the deck in the app. */
-export const CONCEPTS_ENABLED = false;
+export const CONCEPTS_ENABLED = true;
 
 const COMPACT_BELOW = 560;
 const MAX_CELLS = 24;

@@ -13,7 +13,8 @@ import {
 	CONCEPT_TIMEOUT_MS,
 	GRADE_PROMPT_VERSION,
 	WRITE_PROMPT_VERSION,
-	gradeAnswer,
+	gradeAnswerVoted,
+	GRADE_VOTES,
 	targetFor,
 	writeProbe,
 	type Grade,
@@ -53,7 +54,7 @@ import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 
 /** Who graded: the write and grade prompt versions, so a prompt change shows in the history. */
-export const CONCEPT_GRADER = `app:sonnet:${WRITE_PROMPT_VERSION}${GRADE_PROMPT_VERSION}`;
+export const CONCEPT_GRADER = `app:sonnet:${WRITE_PROMPT_VERSION}${GRADE_PROMPT_VERSION}v${GRADE_VOTES}`;
 const SURRENDER_GRADER = "app:surrender";
 /** Cards tried in one `next` before the deck pauses (each failed probe joins the skip list). */
 const MAX_PROBE_TRIES = 3;
@@ -272,7 +273,7 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	else {
 		const input: GradeInput = { probe: d.pose.probe, target: ctx.target, value: ctx.value, key: ctx.key, answer: d.answer };
 		const t0 = Date.now();
-		const g: Grade | null = await bounded((e) => gradeAnswer(e, input, timeoutMs), timeoutMs + 500);
+		const g: Grade | null = await bounded((e) => gradeAnswerVoted(e, input, timeoutMs), timeoutMs + 500);
 		latency = Date.now() - t0;
 		if (!g) return fail();
 		({ outcome, miss, feedback } = g);
