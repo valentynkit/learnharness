@@ -17,7 +17,14 @@ import { Hint } from "@/components/ui/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { fuzzyScore } from "@/src/core";
+import { localDate } from "@/src/core";
+import {
+	SidebarList,
+	activateNavItem,
+	buildSidebarModel,
+	useSidebarFolds,
+	type Expanded,
+} from "@/components/sidebar-sections";
 import { useServerEvent, useServerResync } from "@/components/server-events";
 import type { ChatListItem } from "@/src/core";
 import { kbdEventForAction } from "@/src/core";
@@ -292,6 +299,8 @@ export function SessionRow({
 	onOpen,
 	kbdSelected = false,
 	onContextMenu,
+	tag,
+	navIndex,
 }: {
 	chat: ChatListItem;
 	active: boolean;
@@ -301,12 +310,17 @@ export function SessionRow({
 	kbdSelected?: boolean;
 	/** Right-click opens the context menu (wave 6: Rename / Delete). */
 	onContextMenu?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+	/** Search results only: the section the chat lives in. */
+	tag?: string;
+	/** Position in the sidebar's ↑/↓ walk. */
+	navIndex?: number;
 }) {
 	return (
 		<button
 			type="button"
 			onClick={onOpen}
 			onContextMenu={onContextMenu}
+			data-nav={navIndex}
 			data-testid={kbdSelected ? "session-row-kbd" : "session-row"}
 			className={cn(
 				"relative mb-0.5 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent",
@@ -324,6 +338,11 @@ export function SessionRow({
 				<span className="block truncate font-prose text-(length:--lh-prose-size)">{chat.title}</span>
 				<span className="block text-xs text-muted-foreground">{sessionMeta(chat)}</span>
 			</span>
+			{tag && (
+				<span data-testid="section-tag" className="shrink-0 text-[10px] uppercase tracking-wider text-muted-foreground/70">
+					{tag}
+				</span>
+			)}
 			{/* Type icon at the far right of every row. */}
 			<TypeIcon kind={chat.kind ?? "teach"} />
 		</button>
@@ -405,20 +424,20 @@ function SessionsSidebar() {
 		router.push("/");
 	}, [router]);
 
-	/* FUZZY (owner round 8, 2026-10-05): subsequence match ranked by
-	 * fuzzyScore — prefix beats word-boundary beats scattered. Empty query
-	 * keeps the natural list order (scores are all 0, sort is stable). */
-	const shown = useMemo(() => {
-		const q = query.trim();
-		const list = chats;
-		if (!list) return list;
-		if (!q) return list;
-		return list
-			.map((c) => ({ c, score: fuzzyScore(q, c.title) }))
-			.filter((r): r is { c: (typeof list)[number]; score: number } => r.score !== null)
-			.sort((a, b) => b.score - a.score)
-			.map((r) => r.c);
-	}, [chats, query]);
+	const [expanded, setExpanded] = useState<Expanded>({});
+
+	/* History opens the home's Progress panel. */
+	const openHistory = useCallback(() => router.push("/?progress=1"), [router]);
+	const expandOlder = useCallback((section: "practice" | "learn") => setExpanded((e) => ({ ...e, [section]: true })), []);
+
+	/* The list is sections, or flat fuzzy results while a query is typed
+	 * (owner round 8: prefix beats word-boundary beats scattered; archived
+	 * chats are searchable and tagged with their section). */
+	const { folds, toggle: toggleFold } = useSidebarFolds();
+	const model = useMemo(
+		() => (chats ? buildSidebarModel({ chats, today: localDate(new Date()), query, folds, expanded }) : null),
+		[chats, query, folds, expanded],
+	);
 
 	const refreshInFlightRef = useRef(false);
 	const refresh = useCallback(async () => {
@@ -518,8 +537,9 @@ function SessionsSidebar() {
 	   walked row, or the FIRST match when nothing is walked (owner,
 	   2026-10-10 — the quick-open pattern: ⌘⇧F, type, Enter, done). The
 	   Alt+↑/↓/↵ global cycle was RETIRED the same round: barely used,
-	   felt laggy. The selection is a row index into `shown`, so the walk
-	   follows whatever the query leaves. Mouse and keyboard
+	   felt laggy. The selection is an index into the model's walk order
+	   (headers and visible rows, or the flat results), so the walk
+	   follows whatever the query leaves; Enter on a walked header folds it. Mouse and keyboard
 	   coexist: hovering doesn't claim, a click or an open clears the
 	   selection. */
 	const [kbdIndex, setKbdIndex] = useState<number | null>(null);
@@ -623,7 +643,7 @@ function SessionsSidebar() {
 	// buttons, so the index matches).
 	useEffect(() => {
 		if (kbdIndex === null) return;
-		listRef.current?.querySelectorAll("button")[kbdIndex]?.scrollIntoView({ block: "nearest" });
+		listRef.current?.querySelector(`[data-nav="${kbdIndex}"]`)?.scrollIntoView({ block: "nearest" });
 	}, [kbdIndex]);
 
 	useEffect(() => {
@@ -725,7 +745,7 @@ function SessionsSidebar() {
 								}
 								// Modified keys belong to the surface (⇧↵ etc.).
 								if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-								const n = shown?.length ?? 0;
+								const n = model?.nav.length ?? 0;
 								if (n === 0) return;
 								if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 									// The rows move, not the caret.
@@ -737,12 +757,21 @@ function SessionsSidebar() {
 									return;
 								}
 								if (e.key === "Enter") {
-									const target = shown![kbdIndex !== null && kbdIndex < n ? kbdIndex : 0];
+									const nav = model!.nav;
+									const target = kbdIndex !== null && kbdIndex < n ? nav[kbdIndex] : nav.find((i) => i.kind === "row");
 									if (!target) return;
 									e.preventDefault();
-									router.push(`/chat/${target.id}`);
-									setKbdIndex(null);
-									e.currentTarget.blur();
+									activateNavItem(target, {
+										open: (c) => router.push(`/chat/${c.id}`),
+										toggle: toggleFold,
+										history: openHistory,
+										expand: expandOlder,
+									});
+									// A fold or expand keeps the walk where it is; opening ends it.
+									if (target.kind === "row" || target.kind === "history") {
+										setKbdIndex(null);
+										e.currentTarget.blur();
+									}
 								}
 							}}
 							placeholder="Search…"
@@ -755,35 +784,42 @@ function SessionsSidebar() {
 				</div>
 
 				<div ref={listRef} className="flex-1 overflow-y-auto p-2">
-					{shown === null ? (
+					{model === null ? (
 						<div className="px-2 py-4 text-xs text-muted-foreground">Loading…</div>
-					) : shown.length === 0 ? (
-						<div className="px-2 py-4 text-xs text-muted-foreground">
-							{query.trim() ? "No sessions match." : "No sessions yet."}
-						</div>
+					) : model.search && model.nav.length === 0 ? (
+						<div className="px-2 py-4 text-xs text-muted-foreground">No sessions match.</div>
 					) : (
-						shown.map((c, i) =>
-							renamingId === c.id ? (
-								<RenameRow
-									key={c.id}
-									chat={c}
-									onCommit={(next) => void commitRename(c.id, next)}
-									onCancel={() => setRenamingId(null)}
-								/>
-							) : (
-								<SessionRow
-									key={c.id}
-									chat={c}
-									active={pathname === `/chat/${c.id}`}
-									kbdSelected={i === kbdIndex}
-									onOpen={() => {
-										setKbdIndex(null);
-										router.push(`/chat/${c.id}`);
-									}}
-									onContextMenu={(e) => openContext(e, c)}
-								/>
-							),
-						)
+						<SidebarList
+							model={model}
+							kbdIndex={kbdIndex}
+							onToggle={toggleFold}
+							onExpand={expandOlder}
+							onHistory={openHistory}
+							renderRow={(c, nav) =>
+								renamingId === c.id ? (
+									<RenameRow
+										key={c.id}
+										chat={c}
+										onCommit={(next) => void commitRename(c.id, next)}
+										onCancel={() => setRenamingId(null)}
+									/>
+								) : (
+									<SessionRow
+										key={c.id}
+										chat={c}
+										active={pathname === `/chat/${c.id}`}
+										kbdSelected={nav.kbdSelected}
+										navIndex={nav.index}
+										tag={nav.tag}
+										onOpen={() => {
+											setKbdIndex(null);
+											router.push(`/chat/${c.id}`);
+										}}
+										onContextMenu={(e) => openContext(e, c)}
+									/>
+								)
+							}
+						/>
 					)}
 				</div>
 
