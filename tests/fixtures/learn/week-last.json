@@ -1,0 +1,41 @@
+{
+  "start": "2026-11-16",
+  "end": "2026-11-22",
+  "today": "2026-11-26",
+  "days": [],
+  "total": {
+    "problems": {
+      "done": 40,
+      "recalled": 28,
+      "helped": 8,
+      "missed": 4,
+      "confident_errors": 3
+    },
+    "concepts": {
+      "done": 8,
+      "recalled": 5,
+      "helped": 2,
+      "missed": 1,
+      "confident_errors": 0
+    },
+    "practice": {
+      "logged": 24,
+      "solved": 16,
+      "helped": 5,
+      "gave_up": 3
+    },
+    "review_days": 5,
+    "plan_days": 0,
+    "recall_rate": {
+      "recalled": 25,
+      "of": 39
+    },
+    "calibration": {
+      "right": 10,
+      "of": 14
+    },
+    "confident_errors": [],
+    "concept_pace": 240,
+    "overdue_days_median": 3
+  }
+}
