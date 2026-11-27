@@ -36,13 +36,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
 	const { id } = await params;
 	if (!getChat(id)) return Response.json({ error: "Not found" }, { status: 404 });
-	const body = (await req.json().catch(() => null)) as { title?: unknown } | null;
-	if (typeof body?.title !== "string" || body.title.trim() === "") {
+	const body = (await req.json().catch(() => null)) as { title?: unknown; archived?: unknown } | null;
+	const hasTitle = body?.title !== undefined;
+	const hasArchived = typeof body?.archived === "boolean";
+	if (!hasTitle && !hasArchived) return Response.json({ error: "send title or archived" }, { status: 400 });
+	if (hasTitle && (typeof body?.title !== "string" || body.title.trim() === "")) {
 		return Response.json({ error: "title must be a non-empty string" }, { status: 400 });
 	}
-	const title = body.title.trim();
-	const record = stores.chatStore.renameChat(id, title);
-	return Response.json({ title: record.title });
+	let record = getChat(id)!;
+	if (hasTitle) record = stores.chatStore.renameChat(id, (body!.title as string).trim());
+	if (hasArchived) record = stores.chatStore.setArchived(id, body!.archived as boolean);
+	return Response.json({ title: record.title, archived: record.archived === true });
 }
 
 /**
