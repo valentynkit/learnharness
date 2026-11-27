@@ -58,16 +58,37 @@ export const INTERRUPTED_TEXT =
 export const FLASH_TOOL = "flash";
 export const FLASH_MODEL_STAMP = "synthetic-flash";
 
+const isDeckModel = (model: string | undefined) => model === FLASH_MODEL_STAMP || model === CONCEPT_MODEL_STAMP;
+const isDeckTool = (name: string | undefined) => name === FLASH_TOOL || name === CONCEPT_TOOL;
+
 /** A flash pose: the synthetic assistant carrying a `flash` call. */
 export function isFlashPoseMessage(m: { role?: string }): boolean {
 	const a = m as AssistantMessage;
 	return a.role === "assistant" && a.model === FLASH_MODEL_STAMP && a.content.some((b) => b.type === "toolCall" && b.name === FLASH_TOOL);
 }
 
-/** Any deck message the model must never read: pose, result, flash-end. */
+/** The Concepts deck's tool name and assistant stamp (Review design 2026-11-27 §7). */
+export const CONCEPT_TOOL = "concept";
+export const CONCEPT_MODEL_STAMP = "synthetic-concept";
+
+/** A concept pose: the synthetic assistant carrying a `concept` call. */
+export function isConceptPoseMessage(m: { role?: string }): boolean {
+	const a = m as AssistantMessage;
+	return a.role === "assistant" && a.model === CONCEPT_MODEL_STAMP && a.content.some((b) => b.type === "toolCall" && b.name === CONCEPT_TOOL);
+}
+
+/** A pose of either deck. */
+export function isDeckPoseMessage(m: { role?: string }): boolean {
+	return isFlashPoseMessage(m) || isConceptPoseMessage(m);
+}
+
+/** Any deck message the model must never read: pose, result, flash-end (both decks). */
 export function isFlashDeckMessage(m: { role?: string }): boolean {
-	if (isFlashPoseMessage(m)) return true;
-	if (m.role === "toolResult") return (m as ToolResultMessage).toolName === FLASH_TOOL;
+	if (isDeckPoseMessage(m)) return true;
+	if (m.role === "toolResult") {
+		const name = (m as ToolResultMessage).toolName;
+		return name === FLASH_TOOL || name === CONCEPT_TOOL;
+	}
 	return m.role === "custom" && (m as LhMarkerMessage).customType === "flash-end";
 }
 
@@ -660,8 +681,8 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 		}
 		// The flash deck never reaches the model: poses and results are skipped
 		// before the repair loop so no interrupted result is synthesized.
-		if (role === "assistant" && (m as AssistantMessage).model === FLASH_MODEL_STAMP) continue;
-		if (role === "toolResult" && (m as ToolResultMessage).toolName === FLASH_TOOL) continue;
+		if (role === "assistant" && isDeckModel((m as AssistantMessage).model)) continue;
+		if (role === "toolResult" && isDeckTool((m as ToolResultMessage).toolName)) continue;
 		// Strip app-only id/CLI context metadata: the wire carries the native shape only.
 		const { id: _id, cliContextWindow: _cliContextWindow, ...native } = m as LhMessage;
 		out.push(native as Message);
@@ -748,7 +769,7 @@ export interface QuestionCall extends Omit<PendingQuestion, "key"> {
 export function questionCallsOf(messages: readonly LhMessage[]): QuestionCall[] {
 	for (let mi = messages.length - 1; mi >= 0; mi--) {
 		const assistant = messages[mi]!;
-		if (assistant.role !== "assistant" || isFlashPoseMessage(assistant)) continue;
+		if (assistant.role !== "assistant" || isDeckPoseMessage(assistant)) continue;
 		const answered = resultIdsFrom(messages.slice(mi + 1));
 		const calls: QuestionCall[] = [];
 		for (const [contentIndex, block] of assistant.content.entries()) {
@@ -908,7 +929,7 @@ export function reconstructRequestCause(messages: readonly LhMessage[]): Reconst
 			seen.set(id, value);
 		} else if (cause !== "neutral") triggers.push("unrecognizable");
 		const syntheticConclude = message.role === "assistant" && message.provider === "synthetic" && message.api === "faux" && message.model === "synthetic-conclude" && message.content.some((b) => b.type === "toolCall" && b.name === "conclude" && b.arguments?.outcome === "dismissed");
-		const flashPose = message.role === "assistant" && message.provider === "synthetic" && message.api === "faux" && message.model === FLASH_MODEL_STAMP && message.content.some((b) => b.type === "toolCall" && b.name === FLASH_TOOL);
+		const flashPose = message.role === "assistant" && message.provider === "synthetic" && message.api === "faux" && isDeckModel(message.model) && message.content.some((b) => b.type === "toolCall" && isDeckTool(b.name));
 		if (message.role === "assistant" && !syntheticConclude && !flashPose) {
 			inherited = resolve(); triggers = [];
 		} else if (cause !== "neutral") triggers.push(cause);
@@ -942,7 +963,7 @@ export function needsContinuation(messages: readonly LhMessage[]): boolean {
 	}
 	const owner = messages[start - 1];
 	if (!owner || (owner as { role?: string }).role !== "assistant") return false;
-	if ((owner as AssistantMessage).model === FLASH_MODEL_STAMP) return false;
+	if (isDeckModel((owner as AssistantMessage).model)) return false;
 	const content = (owner as { content?: unknown }).content;
 	if (!Array.isArray(content)) return false;
 	const results = messages.slice(start) as ToolResultMessage[];

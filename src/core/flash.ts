@@ -142,14 +142,15 @@ export function newFlashContextMarker(details: FlashResultDetails, ask: keyof ty
 	};
 }
 
-export function newFlashEndMarker(items: number, minutes: number, review?: ReviewSummary): LhMarkerMessage {
+/** `notice` replaces the closing hint (a paused Concepts deck says why). */
+export function newFlashEndMarker(items: number, minutes: number, review?: ReviewSummary, notice?: string): LhMarkerMessage {
 	return {
 		id: newMessageId(),
 		role: "custom",
 		customType: "flash-end",
 		content: "",
 		display: true,
-		details: { items, minutes, ...(review ? { review } : {}) },
+		details: { items, minutes, ...(review ? { review } : {}), ...(notice ? { notice } : {}) },
 		timestamp: Date.now(),
 	};
 }

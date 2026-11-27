@@ -55,6 +55,23 @@ export {
 	revealedFlashOf,
 } from "./flash.ts";
 export type { FlashAnswer, FlashItem, FlashResultDetails } from "./flash.ts";
+export {
+	CONFIDENT_ERROR,
+	PAUSED_LINE,
+	PAUSE_AFTER_FAILURES,
+	RATING_NAMES,
+	conceptDeckOpen,
+	conceptRunStats,
+	consecutiveGradeFailures,
+	isConfidentError,
+	lastDeckOf,
+	newConceptPose,
+	newConceptResult,
+	pendingConceptOf,
+	revealedConceptOf,
+	ungradedConceptsOf,
+} from "./concept.ts";
+export type { ConceptGraded, ConceptOutcome, ConceptPose, ConceptResultDetails } from "./concept.ts";
 export * from "./review.ts";
 export * from "./compaction.ts";
 export * from "./input-events.ts";

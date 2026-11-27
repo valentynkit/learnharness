@@ -62,3 +62,26 @@ export function reviewEndLines(s: ReviewSummary): string[] {
 	if (s.remember) lines.push(`Remember: ${s.remember.title} · you said ${s.remember.conf} · ${s.remember.key}`);
 	return lines;
 }
+
+export interface ConceptsHandoff {
+	done: number;
+	minutes: number;
+	recalled: number;
+	helped: number;
+	missed: number;
+	/** `k` offers more concepts only while the deck has cards left. */
+	more: boolean;
+}
+
+/** The same line for Concepts -> end (design §6.3); shown on the card that took the deck out of its plan. */
+export function conceptsHandoffOf(today: TodayBlock): ConceptsHandoff | null {
+	const c = today.concepts;
+	if (c.state === "in_plan" || c.state === "empty" || c.done > c.plan) return null;
+	return { done: c.done, minutes: minutesOf(c.secs), recalled: c.recalled, helped: c.helped, missed: c.missed, more: c.left > 0 };
+}
+
+/** The deck `Start review` serves first: the first in its plan, else the first with cards left (More), problems by default. */
+export function firstDeckOf(today: TodayBlock, conceptsEnabled: boolean): "problems" | "concepts" {
+	const order = (conceptsEnabled ? ["problems", "concepts"] : ["problems"]) as ("problems" | "concepts")[];
+	return order.find((d) => today[d].state === "in_plan") ?? order.find((d) => today[d].left > 0) ?? "problems";
+}
