@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flashDeckOpen, pendingFlashOf, revealedFlashOf } from "@/src/core";
+import { firstDeckOf, flashDeckOpen, handoffOf, lastDeckOf, pendingFlashOf, revealedFlashOf, ungradedConceptsOf } from "@/src/core";
+import { CONCEPTS_ENABLED } from "@/components/review-progress";
+import { conceptCall, useConcepts } from "@/components/use-concepts";
 import type { ChatInput, TodayBlock } from "@/src/core";
 
 type NativeMessages = Parameters<typeof pendingFlashOf>[0];
@@ -21,12 +23,15 @@ async function call(body: Record<string, unknown>): Promise<string | null> {
 }
 
 /** The flash deck's seams in a practice chat: dock state, next/end, the `flash` text intercept. */
-export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown; busy?: boolean; review?: boolean; autoStart?: boolean }) {
-	const { chatId, practice, nativeMessages, send, busy = false, review = false, autoStart = false } = opts;
+export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown; busy?: boolean; review?: boolean; autoStart?: boolean; conceptsEnabled?: boolean }) {
+	const { chatId, practice, nativeMessages, send, busy = false, review = false, autoStart = false, conceptsEnabled = CONCEPTS_ENABLED } = opts;
+	const concepts = useConcepts({ chatId, nativeMessages, enabled: practice && review && conceptsEnabled });
 	const pending = practice ? pendingFlashOf(nativeMessages) : null;
 	const revealed = practice ? revealedFlashOf(nativeMessages) : null;
-	const deckOpen = practice && flashDeckOpen(nativeMessages);
-	const [notice, setNotice] = useState("");
+	const flashOpen = practice && flashDeckOpen(nativeMessages);
+	const deckOpen = flashOpen || concepts.deckOpen;
+	const [flashNotice, setNotice] = useState("");
+	const notice = flashNotice || concepts.notice;
 	// The last message changing means the record moved on; an old notice no longer applies.
 	const recordKey = `${nativeMessages.length}:${(nativeMessages[nativeMessages.length - 1] as { id?: string } | undefined)?.id ?? ""}`;
 	useEffect(() => setNotice(""), [recordKey]);
@@ -73,11 +78,28 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	);
 
 	// Start review opens the chat with ?start=1: serve the first card once and drop the param.
+	// With Concepts on: grade any saved answer first, then serve the first deck still in its plan.
 	const autoStarted = useRef(false);
+	const messagesRef = useRef(nativeMessages);
+	messagesRef.current = nativeMessages;
 	useEffect(() => {
 		if (!autoStart || !practice || autoStarted.current) return;
 		autoStarted.current = true;
-		void act("next");
+		if (!(review && conceptsEnabled)) void act("next");
+		else {
+			void (async () => {
+				if (ungradedConceptsOf(messagesRef.current as never).length > 0) await conceptCall({ chatId, action: "retry" });
+				let deck: "problems" | "concepts" = "problems";
+				try {
+					const res = await fetch("/api/today", { cache: "no-store" });
+					if (res.ok) deck = firstDeckOf((await res.json()) as TodayBlock, true);
+				} catch {
+					// the CLI is out: Problems reports it
+				}
+				if (deck === "concepts") await concepts.next();
+				else await act("next");
+			})();
+		}
 		try {
 			const url = new URL(window.location.href);
 			url.searchParams.delete("start");
@@ -85,7 +107,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		} catch {
 			// a missing history API leaves the param; the card is already served
 		}
-	}, [autoStart, practice, act]);
+	}, [autoStart, practice, act, review, conceptsEnabled, chatId, concepts]);
 
 	// A confident miss is probed once, and only for a card answered in this mount.
 	const seenPending = useRef(new Set<string>());
@@ -117,9 +139,9 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	useEffect(() => {
 		if (!queued) return;
 		if (!deckOpen) return setQueued(false);
-		if (busy || pending || revealed || inflight.current) return;
+		if (busy || pending || revealed || concepts.owns || inflight.current) return;
 		setQueued(false);
-		void act("next");
+		void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"));
 	}, [queued, busy, deckOpen, pending, revealed, act, released]);
 
 	/** True when the text was the `flash` command (handled here). */
@@ -136,14 +158,25 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		pending,
 		revealed,
 		deckOpen,
-		owns: !!pending || !!revealed,
+		owns: !!pending || !!revealed || concepts.owns,
+		concepts,
+		/** The deck the card on screen belongs to. */
+		activeDeck: (concepts.owns || (!pending && !revealed && lastDeckOf(nativeMessages as never) === "concepts") ? "concepts" : "problems") as "problems" | "concepts",
+		/** Enter at the Problems hand-off: start Concepts when it is offered, else finish. */
+		handoff: () => {
+			const h = today ? handoffOf(today, conceptsEnabled) : null;
+			if (h?.concepts) void concepts.next();
+			else void act("end");
+		},
+		/** Stop: the deck whose card is on screen. */
+		endActive: () => (concepts.owns ? concepts.end() : act("end")),
 		notice,
 		today,
 		todayError,
 		setToday,
 		queued,
 		/** Enter on an open deck: next now, or after the running turn's reply. */
-		requestNext: () => (busy ? setQueued(true) : void act("next")),
+		requestNext: () => (busy ? setQueued(true) : void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"))),
 		next: () => act("next"),
 		end: () => act("end"),
 		ask: (ask: "explain" | "similar" | "code") => {

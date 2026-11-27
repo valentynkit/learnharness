@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { handoffOf, type DeckBlock, type TodayBlock } from "@/src/core";
 
-/** Concepts runs in Claude Code (/warmup) until the grader test passes and the deck ships in the app. */
+/** Concepts runs in Claude Code (/warmup) until the owner rules on the grader test; flipping this one constant ships the deck in the app. */
 export const CONCEPTS_ENABLED = false;
 
 const COMPACT_BELOW = 560;

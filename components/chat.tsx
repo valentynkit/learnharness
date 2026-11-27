@@ -60,8 +60,9 @@ import { SessionFind } from "@/components/session-find";
 import { SessionMessageNavigation } from "@/components/session-navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { FlashDock } from "@/components/flash-dock";
+import { ConceptDock } from "@/components/concept-dock";
 import { ReviewProgress } from "@/components/review-progress";
-import { FlashCardLine, FlashEndLine, FlashPoseRow, isFlashOnly } from "@/components/flash-card-line";
+import { ConceptCardLine, FlashCardLine, FlashEndLine, FlashPoseRow, isFlashOnly } from "@/components/flash-card-line";
 import { useFlash } from "@/components/use-flash";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
@@ -1491,7 +1492,7 @@ export function Chat({
 											case "data-practice-thinking":
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
 											case "data-flash-end":
-												return <FlashEndLine key={pi} data={part.data as { items: number; minutes: number }} />;
+												return <FlashEndLine key={pi} data={part.data as { items: number; minutes: number; notice?: string }} />;
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -1631,6 +1632,8 @@ export function Chat({
 														);
 													case "tool-flash":
 														return part.state === "output-available" ? <FlashCardLine key={pi} output={part.output} /> : null;
+													case "tool-concept":
+														return part.state === "output-available" ? <ConceptCardLine key={pi} output={part.output} /> : null;
 													case "tool-quiz":
 													case "tool-probe":
 													case "tool-ask_user_question":
@@ -2145,7 +2148,9 @@ function DockOverlay({
 	const contentRef = useRef<HTMLDivElement>(null);
 	const mode = pending
 		? `question:${pending.key}`
-		: flash.pending || flash.revealed
+		: flash.concepts.pending || flash.concepts.revealed
+			? `flash:${(flash.concepts.pending ?? flash.concepts.revealed)!.toolCallId}`
+			: flash.pending || flash.revealed
 			? `flash:${(flash.pending ?? flash.revealed)!.toolCallId}`
 			: practice
 				? `practice:${practice.toolCallId}`
@@ -2454,8 +2459,20 @@ function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
-							{review && <ReviewProgress today={flash.today} error={flash.todayError} chatDate={reviewDate} />}
-							{flash.owns && !pending ? (
+							{review && <ReviewProgress today={flash.today} error={flash.todayError} chatDate={reviewDate} deck={flash.activeDeck} />}
+							{flash.concepts.owns && !pending ? (
+								<ConceptDock
+									chatId={chatId}
+									pending={flash.concepts.pending}
+									revealed={flash.concepts.revealed}
+									onNext={flash.concepts.next}
+									onEnd={flash.concepts.end}
+									review={review}
+									today={flash.today}
+									onToday={flash.setToday}
+									onHandoff={flash.concepts.end}
+								/>
+							) : flash.owns && !pending ? (
 								<FlashDock
 									chatId={chatId}
 									pending={flash.pending}
@@ -2466,7 +2483,7 @@ function DockOverlay({
 									review={review}
 									today={flash.today}
 									onToday={flash.setToday}
-									onHandoff={flash.end}
+									onHandoff={flash.handoff}
 								/>
 							) : pending ? (
 								<QuestionDock
