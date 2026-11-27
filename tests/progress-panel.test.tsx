@@ -71,7 +71,42 @@ test("Esc closes the panel", async () => {
 	const root = createRoot(host);
 	await act(async () => root.render(<ProgressPanel week={week} last={last} onClose={() => { closed++; }} />));
 	try {
-		await act(async () => { window.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" })); });
+		await act(async () => { document.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" })); });
 		assert.equal(closed, 1);
 	} finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("a modal: full-window opaque-ish backdrop, dialog role, a visible Close · Esc", () => {
+	const html = renderToStaticMarkup(<ProgressPanel week={week} last={last} onClose={() => {}} />);
+	assert.match(html, /data-testid="progress-panel"[^>]*class="fixed inset-0 z-50[^"]*bg-background\/90[^"]*backdrop-blur-sm/);
+	assert.match(html, /role="dialog"[^>]*aria-modal="true"/);
+	assert.match(text(html), /Close · Esc/);
+});
+
+test("focus goes into the dialog on open and back to the opener on close", async () => {
+	// linkedom has no focus model: track it by hand.
+	const proto = dom.window.HTMLElement.prototype as unknown as { focus: () => void };
+	proto.focus = function (this: HTMLElement) { Object.defineProperty(document, "activeElement", { value: this, configurable: true }); };
+	const opener = document.createElement("button");
+	opener.setAttribute("data-testid", "open-progress");
+	document.body.append(opener);
+	opener.focus();
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	await act(async () => root.render(<ProgressPanel week={week} last={last} onClose={() => {}} />));
+	assert.equal(document.activeElement, host.querySelector('[role="dialog"]'));
+	await act(async () => root.unmount());
+	host.remove();
+	assert.equal(document.activeElement, opener);
+	opener.remove();
+});
+
+test("eight LeetCode problems in a day show counts, not eight dots; five still show dots", () => {
+	const day = (n: number, solved: number, helped: number, gave_up: number) => ({ ...week.days[1]!, review_day: true as boolean | null, practice: { logged: n, solved, helped, gave_up } });
+	const many = renderToStaticMarkup(<ProgressPanel week={{ ...week, days: [day(8, 4, 3, 1), ...week.days.slice(1)] }} last={last} onClose={() => {}} />);
+	assert.match(many, /data-testid="practice-counts"/);
+	assert.match(text(many.slice(many.indexOf('data-testid="practice-counts"'))), /^[^<]*\s*4\s+3\s+1/);
+	const few = renderToStaticMarkup(<ProgressPanel week={{ ...week, days: [day(5, 3, 1, 1), ...week.days.slice(1)] }} last={last} onClose={() => {}} />);
+	assert.doesNotMatch(few, /data-testid="practice-counts"/);
 });

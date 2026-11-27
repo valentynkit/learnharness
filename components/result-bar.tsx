@@ -42,9 +42,20 @@ export function ResultLegend({ todo = false, className }: { todo?: boolean; clas
 	);
 }
 
-/** LeetCode outcomes: dots, coloured alone / with hints / gave up. */
+/** Most problems a day shows as one dot each; past that, a dot and a number per outcome, so a tile never grows. */
+export const MAX_DOTS = 5;
+
+/** LeetCode outcomes: coloured alone / with hints / gave up. */
 export function PracticeDots({ solved, helped, gave_up, className }: { solved: number; helped: number; gave_up: number; className?: string }) {
-	const dots: Outcome[] = [...Array<Outcome>(solved).fill("good"), ...Array<Outcome>(helped).fill("help"), ...Array<Outcome>(gave_up).fill("miss")];
+	const counts: [Outcome, number][] = [["good", solved], ["help", helped], ["miss", gave_up]];
+	if (solved + helped + gave_up > MAX_DOTS) {
+		return (
+			<span data-testid="practice-counts" className={cn("inline-flex flex-wrap items-center gap-x-1.5 tabular-nums", className)}>
+				{counts.map(([o, n]) => n > 0 && <span key={o} className="inline-flex items-center gap-0.5">{sw(o, true)}{n}</span>)}
+			</span>
+		);
+	}
+	const dots = counts.flatMap(([o, n]) => Array<Outcome>(n).fill(o));
 	return (
 		<span className={cn("inline-flex flex-wrap items-center gap-0.5", className)} aria-hidden="true">
 			{dots.map((o, i) => (

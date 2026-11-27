@@ -77,6 +77,13 @@ describe("Daily review panel", () => {
 		assert.doesNotMatch(text(render({ today: { ...today, practice: { logged: 0, solved: 0, helped: 0, gave_up: 0 } } })), /LeetCode/);
 	});
 
+	it("six or more LeetCode problems show counts per outcome, five show dots", () => {
+		const many = render({ today: { ...today, practice: { logged: 8, solved: 4, helped: 3, gave_up: 1 } } });
+		assert.match(many, /data-testid="practice-counts"/);
+		assert.match(text(many), /LeetCode today 4 3 1 8 logged: 4 solved alone · 3 with hints · 1 gave up/);
+		assert.doesNotMatch(render({ today: { ...today, practice: { logged: 5, solved: 3, helped: 1, gave_up: 1 } } }), /practice-counts/);
+	});
+
 	it("a CLI failure says so and offers no start", () => {
 		const html = render({ today: null, error: "learn: no store" });
 		assert.match(text(html), /Review unavailable: learn: no store/);

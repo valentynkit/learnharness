@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { cn } from "@/lib/utils";
 import type { DayDeck, WeekBlock, WeekDay } from "@/src/core";
 import { OUTCOME_BG, PracticeDots, PracticeLegend, ResultLegend, type Outcome } from "@/components/result-bar";
@@ -93,25 +94,35 @@ function Tile({ day, today, max }: { day: WeekDay; today: boolean; max: number }
 	);
 }
 
-/** A panel over home: this week day by day, then against last week; closed with Esc. */
+/** A modal over home: this week day by day, then against last week. Esc, Close or a click on the backdrop closes it; focus returns to where it came from. */
 export function ProgressPanel({ week, last, error, onClose }: { week: WeekBlock | null; last: WeekBlock | null; error?: string; onClose: () => void }) {
+	const panel = useRef<HTMLDivElement>(null);
+	const backdropDismiss = useBackdropDismiss(onClose);
 	useEffect(() => {
+		const from = document.activeElement as HTMLElement | null;
+		panel.current?.focus();
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key !== "Escape") return;
+			// One Esc: claimed here so the global handler does not also act on it.
 			e.preventDefault();
+			e.stopPropagation();
 			onClose();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		document.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("keydown", onKey);
+			const back = from?.isConnected ? from : document.querySelector<HTMLElement>('[data-testid="open-progress"]');
+			back?.focus();
+		};
 	}, [onClose]);
 	const max = week ? Math.max(1, ...week.days.map((d) => sum(d.problems, d.concepts).done)) : 1;
 	return (
-		<div data-testid="progress-panel" className="pointer-events-auto absolute inset-x-0 top-14 z-20 mx-auto w-full max-w-[46rem] px-4">
-			<div className="@container rounded-2xl border bg-card p-4 font-ui text-sm shadow-lg">
+		<div data-testid="progress-panel" className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4 backdrop-blur-sm" {...backdropDismiss}>
+			<div ref={panel} role="dialog" aria-modal="true" aria-label="This week" tabIndex={-1} className="@container max-h-full w-full max-w-[46rem] overflow-y-auto rounded-2xl border bg-card p-4 font-ui text-sm shadow-xl outline-none">
 				<div className="mb-3 flex items-baseline justify-between gap-3">
 					<span className="font-medium">{week ? weekTitle(week) : "This week"}</span>
-					<button type="button" aria-label="Close" onClick={onClose} className="text-xs text-muted-foreground hover:text-foreground">
-						Esc
+					<button type="button" onClick={onClose} className="shrink-0 rounded-sm border border-border px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-muted-foreground/50 hover:text-foreground cursor-pointer">
+						Close · Esc
 					</button>
 				</div>
 				{error && !week ? (
@@ -127,23 +138,23 @@ export function ProgressPanel({ week, last, error, onClose }: { week: WeekBlock 
 							<ResultLegend />
 							<PracticeLegend />
 						</div>
-						<dl className="mt-4 grid grid-cols-1 gap-y-3 border-t pt-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_7.5rem] @lg:items-baseline @lg:gap-x-3 @lg:gap-y-2.5">
-							<span className="hidden @lg:block" />
-							<span className="hidden text-xs text-muted-foreground @lg:block">this week</span>
-							<span className="hidden text-xs text-muted-foreground @lg:block">{last ? "last week" : ""}</span>
+						<dl className="mt-4 grid grid-cols-1 gap-y-3 border-t pt-3 @xl:grid-cols-[16rem_minmax(0,1fr)_7rem] @xl:items-baseline @xl:gap-x-4 @lg:gap-y-2.5">
+							<span className="hidden @xl:block" />
+							<span className="hidden text-xs text-muted-foreground @xl:block">this week</span>
+							<span className="hidden text-xs text-muted-foreground @xl:block">{last ? "last week" : ""}</span>
 							{statRows(week, last).map((r) => {
 								const bad = r.alert && r.alert.length > 0;
 								return (
-									<div key={r.label} className="flex flex-col gap-0.5 @lg:col-span-3 @lg:grid @lg:grid-cols-subgrid @lg:items-baseline">
-										<dt>
+									<div key={r.label} className="flex flex-col gap-0.5 @xl:col-span-3 @xl:grid @xl:grid-cols-subgrid @xl:items-baseline">
+										<dt className="min-w-0">
 											<div>{r.label}</div>
 											{r.why && <div className="text-xs text-muted-foreground">{r.why}</div>}
 										</dt>
-										<dd className={cn("tabular-nums", bad && "text-[var(--res-miss)]")}>
+										<dd className={cn("min-w-0 tabular-nums @xl:pr-3", bad && "text-[var(--res-miss)]")}>
 											{r.now}
 											{bad && <div className="text-xs">{r.alert!.join(", ")}</div>}
 										</dd>
-										{r.last && <dd className="text-xs tabular-nums text-muted-foreground"><span className="@lg:hidden">last week: </span>{r.last}</dd>}
+										{r.last && <dd className="min-w-0 text-xs tabular-nums text-muted-foreground"><span className="@xl:hidden">last week: </span>{r.last}</dd>}
 									</div>
 								);
 							})}
