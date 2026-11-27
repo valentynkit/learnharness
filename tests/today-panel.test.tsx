@@ -5,60 +5,75 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TodayPanel } from "../components/today-panel.tsx";
+import { TodayPanel, deckCells } from "../components/today-panel.tsx";
 import { findTodayReview, reviewTitle, startTodayReview, type ReviewChatRow } from "../components/review-chat.ts";
 import type { DeckBlock, TodayBlock, WeekBlock } from "../src/core/contracts/review.ts";
 
 const fx = (f: string) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", "learn", f), "utf-8"));
 const today = fx("today.json") as TodayBlock;
 const week = fx("week.json") as WeekBlock;
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 const deck = (over: Partial<DeckBlock>): DeckBlock => ({ ...today.problems, ...over });
 const block = (p: Partial<DeckBlock>, c: Partial<DeckBlock>, rest: Partial<TodayBlock> = {}): TodayBlock => ({ ...today, ...rest, problems: deck(p), concepts: deck({ ...today.concepts, ...c }) });
 const render = (props: Partial<React.ComponentProps<typeof TodayPanel>> = {}) =>
 	renderToStaticMarkup(<TodayPanel today={today} week={week} conceptsEnabled onStart={() => {}} onProgress={() => {}} {...props} />);
 
-describe("Today panel", () => {
-	it("week dots, deck rows and the Start review button with the minutes", () => {
-		const out = text(render());
-		assert.match(out, /Today/);
-		assert.match(out, /Mon ● Tue ○ Wed ● Thu ● Fri · Sat · Sun ·/);
-		assert.match(out, /Problems.*10 \/ 15/);
-		assert.match(out, /Concepts.*0 \/ 4/);
-		assert.match(out, /Start review · ~23 min/);
-		assert.match(out, /Progress/);
+describe("Daily review panel", () => {
+	it("title, one bar per card of today's set, counts with nouns, Start review and the week line", () => {
+		const html = render();
+		const out = text(html);
+		assert.match(out, /Daily review/);
+		assert.match(out, /~23 min left/);
+		assert.match(out, /Problem cards.*10 of 15 in today's set/);
+		assert.match(out, /Concept cards.*0 of 4 in today's set/);
+		assert.match(out, /from memory with help missed to do/);
+		assert.match(out, /Start review/);
+		assert.match(out, /This week reviewed on 3 of 4 days Week →/);
+		assert.doesNotMatch(out, /\bplan\b|Progress|Recalled/i);
+		// 15 problem cells + 4 concept cells: 6 from memory, 3 with help, 1 missed, 5 to do
+		assert.equal(html.match(/bg-\[var\(--res-good\)\]/g)?.length, 6 + 1 + 1); // cells, legend swatch, the LeetCode dot
+		assert.equal(html.match(/bg-muted-foreground\/25/g)?.length, 5 + 4 + 1); // cells and the legend swatch
 	});
 
-	it("Concepts not shipped: the Concepts row points at /warmup and the minutes are Problems only", () => {
+	it("deckCells: results first, to do after, cards past the set after the divider", () => {
+		assert.deepEqual(deckCells(deck({ plan: 4, done: 2, recalled: 1, helped: 1, missed: 0 })), { set: ["good", "help", "todo", "todo"], extra: [] });
+		assert.deepEqual(deckCells(deck({ plan: 2, done: 4, recalled: 2, helped: 1, missed: 1 })), { set: ["good", "good"], extra: ["help", "miss"] });
+	});
+
+	it("Concepts not shipped: the row points at /warmup and the minutes are problem cards only", () => {
 		const out = text(render({ conceptsEnabled: false }));
-		assert.match(out, /Concepts · \/warmup in Claude Code/);
-		assert.match(out, /Start review · ~5 min/);
+		assert.match(out, /Concept cards · \/warmup in Claude Code/);
+		assert.match(out, /~5 min left/);
 	});
 
-	it("both decks past their plan: Plan done and a quiet More", () => {
-		const t = block({ state: "plan_done", done: 15 }, { state: "plan_done", done: 4 });
+	it("both decks past their set: the set is done, k reviews more, Review more (optional)", () => {
+		const t = block({ state: "plan_done", done: 17, plan: 15, recalled: 17, helped: 0, missed: 0, left: 3 }, { state: "plan_done", done: 4, plan: 4, recalled: 4, helped: 0, missed: 0, left: 2, secs: 600 });
 		const out = text(render({ today: t }));
-		assert.match(out, /Plan done ✓/);
-		assert.match(out, /More/);
+		assert.match(out, /Today's set done · 5 reviews more/);
+		assert.match(out, /Review more \(optional\)/);
+		assert.match(out, /✓ 15 of 15 done · 2 extra/);
 		assert.doesNotMatch(out, /Start review/);
 	});
 
-	it("both decks done: the day's total and no button", () => {
-		const t = block({ state: "done", done: 20, recalled: 15, left: 0 }, { state: "done", done: 14, recalled: 11, left: 0 });
+	it("both decks done: the day's total in the header and no button", () => {
+		const t = block({ state: "done", done: 14, plan: 14, recalled: 11, helped: 2, missed: 1, left: 0, secs: 700 }, { state: "done", done: 4, plan: 4, recalled: 3, helped: 1, missed: 0, left: 0, secs: 620 });
 		const html = render({ today: t });
-		assert.match(text(html), /Review done · 34 cards · 26 recalled/);
-		assert.doesNotMatch(html, /<button[^>]*data-testid="start-review"/);
+		assert.match(text(html), /Daily review ✓ done · 18 cards · 22 min/);
+		assert.doesNotMatch(html, /<button[^>]*data-testid="(start|more)-review"/);
 	});
 
 	it("both decks empty: nothing due, never 0 cards", () => {
 		const e = { state: "empty" as const, done: 0, plan: 0, left: 0, minutes_left: 0 };
 		const out = text(render({ today: block(e, e) }));
-		assert.match(out, /Nothing due today/);
+		assert.match(out, /Daily review · nothing due today/);
 		assert.doesNotMatch(out, /0 cards|Start review/);
 	});
 
-	it("the LeetCode row only when something was logged", () => {
-		assert.match(text(render()), /LeetCode 1 solved today/);
+	it("the LeetCode row is a sentence, only when something was logged", () => {
+		const p = { logged: 3, solved: 1, helped: 1, gave_up: 1 };
+		const html = render({ today: { ...today, practice: p } });
+		assert.match(text(html), /LeetCode today 3 logged: 1 solved alone · 1 with hints · 1 gave up/);
+		assert.match(html, /title="Problems logged with `learn log` in your LeetCode session today\."/);
 		assert.doesNotMatch(text(render({ today: { ...today, practice: { logged: 0, solved: 0, helped: 0, gave_up: 0 } } })), /LeetCode/);
 	});
 
@@ -70,8 +85,8 @@ describe("Today panel", () => {
 
 	it("a short window collapses the deck rows into the button line", () => {
 		const out = text(render({ short: true }));
-		assert.match(out, /Start review · 10\/15 · 0\/4/);
-		assert.doesNotMatch(out, /Problems/);
+		assert.match(out, /Start review · 10 of 15 · 0 of 4/);
+		assert.doesNotMatch(out, /Problem cards/);
 	});
 
 	it("nothing before the first load, and the button is disabled while starting", () => {

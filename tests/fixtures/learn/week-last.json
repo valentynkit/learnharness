@@ -2,7 +2,183 @@
   "start": "2026-11-16",
   "end": "2026-11-22",
   "today": "2026-11-26",
-  "days": [],
+  "days": [
+    {
+      "date": "2026-11-16",
+      "problems": {
+        "done": 6,
+        "recalled": 4,
+        "helped": 1,
+        "missed": 1,
+        "confident_errors": 0
+      },
+      "concepts": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "practice": {
+        "logged": 3,
+        "solved": 2,
+        "helped": 1,
+        "gave_up": 0
+      },
+      "review_day": true,
+      "plan_day": false
+    },
+    {
+      "date": "2026-11-17",
+      "problems": {
+        "done": 8,
+        "recalled": 5,
+        "helped": 2,
+        "missed": 1,
+        "confident_errors": 0
+      },
+      "concepts": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "practice": {
+        "logged": 0,
+        "solved": 0,
+        "helped": 0,
+        "gave_up": 0
+      },
+      "review_day": true,
+      "plan_day": true
+    },
+    {
+      "date": "2026-11-18",
+      "problems": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "concepts": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "practice": {
+        "logged": 3,
+        "solved": 2,
+        "helped": 1,
+        "gave_up": 0
+      },
+      "review_day": false,
+      "plan_day": false
+    },
+    {
+      "date": "2026-11-19",
+      "problems": {
+        "done": 10,
+        "recalled": 6,
+        "helped": 3,
+        "missed": 1,
+        "confident_errors": 0
+      },
+      "concepts": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "practice": {
+        "logged": 0,
+        "solved": 0,
+        "helped": 0,
+        "gave_up": 0
+      },
+      "review_day": true,
+      "plan_day": true
+    },
+    {
+      "date": "2026-11-20",
+      "problems": {
+        "done": 7,
+        "recalled": 5,
+        "helped": 1,
+        "missed": 1,
+        "confident_errors": 0
+      },
+      "concepts": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "practice": {
+        "logged": 3,
+        "solved": 2,
+        "helped": 1,
+        "gave_up": 0
+      },
+      "review_day": true,
+      "plan_day": false
+    },
+    {
+      "date": "2026-11-21",
+      "problems": {
+        "done": 5,
+        "recalled": 3,
+        "helped": 1,
+        "missed": 1,
+        "confident_errors": 0
+      },
+      "concepts": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "practice": {
+        "logged": 0,
+        "solved": 0,
+        "helped": 0,
+        "gave_up": 0
+      },
+      "review_day": true,
+      "plan_day": false
+    },
+    {
+      "date": "2026-11-22",
+      "problems": {
+        "done": 3,
+        "recalled": 2,
+        "helped": 1,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "concepts": {
+        "done": 0,
+        "recalled": 0,
+        "helped": 0,
+        "missed": 0,
+        "confident_errors": 0
+      },
+      "practice": {
+        "logged": 3,
+        "solved": 2,
+        "helped": 1,
+        "gave_up": 0
+      },
+      "review_day": true,
+      "plan_day": false
+    }
+  ],
   "total": {
     "problems": {
       "done": 40,
