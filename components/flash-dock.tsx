@@ -44,8 +44,8 @@ function writeDraft(toolCallId: string, text: string): void {
 		// no storage: the draft just lives in the box
 	}
 }
-const keyChip = "rounded border border-border px-1 font-mono text-[11px] text-foreground";
-const label = "font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground";
+export const keyChip = "rounded border border-border px-1 font-mono text-[11px] text-foreground";
+export const label = "font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
 async function post(body: Record<string, unknown>): Promise<{ ok: boolean; json: Record<string, unknown> }> {
 	try {
@@ -57,7 +57,7 @@ async function post(body: Record<string, unknown>): Promise<{ ok: boolean; json:
 }
 
 /** A text field that keeps its own keys; a focused slider does not (arrows and digits stay the dock's). */
-function typingTarget(e: KeyboardEvent): boolean {
+export function typingTarget(e: KeyboardEvent): boolean {
 	if (!isTypingSurface(e)) return false;
 	const t = e.target as HTMLInputElement;
 	return !(t.tagName === "INPUT" && t.type === "range");
@@ -70,7 +70,7 @@ export function FlashDock(props: FlashDockProps) {
 	return null;
 }
 
-function ConfidenceSlider({ idx, onChange, disabled }: { idx: number; onChange(i: number): void; disabled?: boolean }) {
+export function ConfidenceSlider({ idx, onChange, disabled }: { idx: number; onChange(i: number): void; disabled?: boolean }) {
 	return (
 		<div className="flex items-center gap-3">
 			<span className={cn(label, disabled && "opacity-50")}>Confidence</span>

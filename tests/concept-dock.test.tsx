@@ -1,0 +1,183 @@
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { parseHTML } from "linkedom";
+import type { ConceptPose, ConceptResultDetails } from "../src/core/concept.ts";
+import type { LhMessage } from "../src/core/native-messages.ts";
+
+const dom = parseHTML("<html><body></body></html>");
+Object.assign(globalThis, { window: dom.window, document: dom.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(dom.document, { oninput: null });
+const { createRoot } = await import("react-dom/client");
+const { ConceptDock } = await import("../components/concept-dock.tsx");
+const { useFlash } = await import("../components/use-flash.ts");
+const { newConceptPose, newConceptResult } = await import("../src/core/concept.ts");
+const { newFlashPose, newFlashResult } = await import("../src/core/flash.ts");
+
+const TODAY = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8"));
+const ID = "call_concept_00000001";
+const POSE: ConceptPose = { id: "algo.alpha", cue: "near", mode: "recall", probe: "Which wall moves, and what does that buy?", hintAvailable: true };
+
+type Call = { url: string; body: Record<string, unknown> };
+function setup(responses: Record<string, unknown> = {}) {
+	const calls: Call[] = [];
+	(globalThis as Record<string, unknown>).fetch = async (u: string, init?: { body?: string }) => {
+		if (String(u).startsWith("/api/today")) return new Response(JSON.stringify(responses.today ?? TODAY), { status: 200 });
+		const body = JSON.parse(init!.body!) as Record<string, unknown>;
+		calls.push({ url: String(u), body });
+		return new Response(JSON.stringify(responses[body.action as string] ?? {}), { status: 200 });
+	};
+	return calls;
+}
+async function mount(el: React.ReactElement) {
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	await act(async () => root.render(el));
+	return { host, done: async () => { await act(async () => root.unmount()); host.remove(); } };
+}
+const keyEvent = (k: string, mods: { altKey?: boolean; code?: string } = {}) =>
+	Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: k, code: "", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...mods });
+const key = async (k: string) => { await act(async () => { window.dispatchEvent(keyEvent(k)); }); };
+const noop = () => {};
+const dock = (over: Partial<React.ComponentProps<typeof ConceptDock>> = {}) => (
+	<ConceptDock chatId="c1" pending={{ toolCallId: ID, pose: POSE, posedAt: Date.now() - 30_000 }} revealed={null} onNext={noop} onEnd={noop} {...over} />
+);
+const graded = (over: Partial<ConceptResultDetails> = {}, g: Partial<NonNullable<ConceptResultDetails["graded"]>> = {}): ConceptResultDetails => ({
+	pose: POSE, answer: "the smaller wall", conf: 70, secs: 30, hints: 0, failures: 0,
+	graded: { outcome: "solved", rating: 3, feedback: "Right: the smaller wall caps the area.", miss: null, target: "shrink the smaller side", key: "Rule: shrink the smaller side because the wall caps the area.", title: "Two pointers", ...g },
+	...over,
+});
+
+test("Alt+H in the answer box asks for the hint once and shows it", async () => {
+	const calls = setup({ hint: { hint: "Think about what limits the area." } });
+	const { host, done } = await mount(dock());
+	try {
+		const box = host.querySelector<HTMLTextAreaElement>('[data-testid="concept-answer"]')!;
+		await act(async () => { box.dispatchEvent(keyEvent("¬", { altKey: true, code: "KeyH" })); });
+		await act(async () => { box.dispatchEvent(keyEvent("¬", { altKey: true, code: "KeyH" })); });
+		assert.deepEqual(calls.map((c) => c.body.action), ["hint"]);
+		assert.match(host.querySelector('[data-testid="concept-hint-text"]')!.textContent!, /limits the area/);
+		assert.equal(host.querySelector('[data-testid="concept-hint"]'), null);
+	} finally { await done(); }
+});
+
+test("Enter submits the answer with confidence and seconds from the pose time", async () => {
+	const calls = setup({ answer: {} });
+	const { host, done } = await mount(dock());
+	try {
+		const box = host.querySelector<HTMLTextAreaElement>('[data-testid="concept-answer"]')!;
+		box.value = "the smaller wall";
+		await act(async () => { box.dispatchEvent(keyEvent("Enter")); });
+		const a = calls[0]!;
+		assert.equal(a.url, "/api/concepts");
+		assert.deepEqual([a.body.action, a.body.answer, a.body.conf, a.body.toolCallId], ["answer", "the smaller wall", 50, ID]);
+		assert.ok((a.body.secs as number) >= 30 && (a.body.secs as number) < 40);
+	} finally { await done(); }
+});
+
+test("No idea, show key surrenders without an answer", async () => {
+	const calls = setup();
+	const { host, done } = await mount(dock());
+	try {
+		await act(async () => { host.querySelector<HTMLButtonElement>('[data-testid="concept-no-idea"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
+		assert.equal(calls[0]!.body.action, "surrender");
+		assert.equal(calls[0]!.body.answer, undefined);
+	} finally { await done(); }
+});
+
+test("reveal shows the target line, feedback and rating; a wrong answer at 80+ is a confident error", async () => {
+	setup();
+	const ok = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded() } }));
+	try {
+		const t = ok.host.textContent!;
+		for (const part of ["Key: shrink the smaller side", "Right: the smaller wall", "Good", "Full key"]) assert.match(t, new RegExp(part));
+		assert.doesNotMatch(t, /confident error/);
+	} finally { await ok.done(); }
+	const miss = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded({ conf: 90 }, { outcome: "wrong", rating: 1 }) } }));
+	try { assert.match(miss.host.textContent!, /Again · confident error · you said 90/); } finally { await miss.done(); }
+});
+
+test("a failed grade shows grader unavailable and r retries once", async () => {
+	const calls = setup({ retry: { graded: true } });
+	const ungraded: ConceptResultDetails = { pose: POSE, answer: "x", conf: 50, secs: 9, hints: 0, failures: 1 };
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: ungraded } }));
+	try {
+		assert.match(host.textContent!, /grader unavailable · r retry/);
+		await key("r");
+		assert.deepEqual([calls[0]!.body.action, calls[0]!.body.toolCallId], ["retry", ID]);
+	} finally { await done(); }
+	const second = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: { ...ungraded, failures: 2 } } }));
+	try { assert.doesNotMatch(second.host.textContent!, /r retry/); } finally { await second.done(); }
+});
+
+test("the end-of-plan line offers finish and more concepts; k asks for the next card", async () => {
+	setup();
+	let nexts = 0;
+	let handoffs = 0;
+	const today = { ...TODAY, concepts: { ...TODAY.concepts, state: "plan_done", plan: 4, done: 4, recalled: 3, helped: 1, missed: 0, left: 3, secs: 600 } };
+	const { host, done } = await mount(dock({ pending: null, review: true, today, onNext: () => nexts++, onHandoff: () => handoffs++, revealed: { toolCallId: ID, details: graded() } }));
+	try {
+		assert.match(host.querySelector('[data-testid="concepts-handoff"]')!.textContent!, /Concepts 4 done in 10 min/);
+		assert.match(host.textContent!, /Enter finish · k more concepts · q stop/);
+		await key("k");
+		await key("Enter");
+		assert.deepEqual([nexts, handoffs], [1, 1]);
+	} finally { await done(); }
+});
+
+// ─── Hand-off from Problems and Start ─────────────────────────────────────────
+
+const ITEM = { token: "t1", gist: "Sliding window", phrasing: "p", kind: "k", recall: false, multi: false, options: [{ n: 1, text: "a" }], minutes: 3 };
+const flashPose = newFlashPose(ITEM) as unknown as LhMessage;
+const flashId = ((flashPose as unknown as { content: { id: string }[] }).content[0]!).id;
+const flashDone = newFlashResult(flashId, { item: ITEM, answer: { correct: true, recalled: null, key: ["a"], why: "w", rebuttal: null, title: "T", rating: 3, recall: null, fade: false }, picks: [1], dontKnow: false, conf: 70, secs: 3 }) as unknown as LhMessage;
+const planDone = { ...TODAY, problems: { ...TODAY.problems, state: "plan_done", done: 15, plan: 15 } };
+
+function harness(messages: LhMessage[], opts: { autoStart?: boolean } = {}) {
+	let api!: ReturnType<typeof useFlash>;
+	const Probe = () => {
+		api = useFlash({ chatId: "c1", practice: true, nativeMessages: messages, send: () => undefined, review: true, autoStart: opts.autoStart, conceptsEnabled: true });
+		return null;
+	};
+	return { Probe, get api() { return api; } };
+}
+
+test("Enter at the Problems hand-off starts Concepts", async () => {
+	const calls = setup({ today: planDone });
+	const h = harness([flashPose, flashDone]);
+	const { done } = await mount(<h.Probe />);
+	try {
+		await act(async () => { h.api.handoff(); });
+		assert.deepEqual(calls.map((c) => [c.url, c.body.action]), [["/api/concepts", "next"]]);
+	} finally { await done(); }
+});
+
+test("Start serves Concepts when Problems is past its plan, and grades saved answers first", async () => {
+	const saved = newConceptResult(ID, { pose: POSE, answer: "x", conf: 50, secs: 9, hints: 0, failures: 1 }) as unknown as LhMessage;
+	const calls = setup({ today: planDone });
+	const h = harness([saved], { autoStart: true });
+	const { done } = await mount(<h.Probe />);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+		assert.deepEqual(calls.map((c) => [c.url, c.body.action]), [["/api/concepts", "retry"], ["/api/concepts", "next"]]);
+	} finally { await done(); }
+});
+
+test("Start serves Problems while it is in its plan", async () => {
+	const calls = setup({ today: TODAY });
+	const h = harness([], { autoStart: true });
+	const { done } = await mount(<h.Probe />);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+		assert.deepEqual(calls.map((c) => [c.url, c.body.action]), [["/api/flash", "next"]]);
+	} finally { await done(); }
+});
+
+test("the pose never carries the key, target or hint to the browser", () => {
+	const m = newConceptPose(ID, POSE);
+	assert.deepEqual(Object.keys((m.content[0] as { arguments: object }).arguments).sort(), ["cue", "hintAvailable", "id", "mode", "probe"]);
+});

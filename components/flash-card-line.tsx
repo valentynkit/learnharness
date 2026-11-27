@@ -1,4 +1,4 @@
-import { reviewEndLines, type FlashResultDetails, type ReviewSummary } from "@/src/core";
+import { reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
 
 const GIST_CUT = 90;
 
@@ -21,11 +21,12 @@ export function FlashCardLine({ output }: { output: unknown }) {
 }
 
 /** The centered line that closes a flash run; a Review closes with its day's numbers. */
-export function FlashEndLine({ data }: { data: { items: number; minutes: number; review?: ReviewSummary } }) {
+export function FlashEndLine({ data }: { data: { items: number; minutes: number; review?: ReviewSummary; notice?: string } }) {
 	if (data.review) {
 		const [first, ...rest] = reviewEndLines(data.review);
 		return (
 			<div data-testid="flash-end-line" className="my-4 text-center font-ui text-xs text-muted-foreground">
+				{data.notice && <div>{data.notice}</div>}
 				<div>{first}</div>
 				{rest.map((l) => (
 					<div key={l}>{l}</div>
@@ -35,18 +36,40 @@ export function FlashEndLine({ data }: { data: { items: number; minutes: number;
 	}
 	return (
 		<div data-testid="flash-end-line" className="my-4 text-center font-ui text-xs text-muted-foreground">
+			{data.notice && <div>{data.notice}</div>}
 			<div>{data.items} {data.items === 1 ? "item" : "items"}, {data.minutes} min</div>
-			<div>Warm-up next: /warmup in Claude Code</div>
+			{!data.notice && <div>Warm-up next: /warmup in Claude Code</div>}
 		</div>
 	);
 }
 
-/** A flash pose message holds only its card; it needs no assistant shell. */
-export function isFlashOnly(parts: readonly { type: string }[]): boolean {
-	return parts.length > 0 && parts.every((p) => p.type === "tool-flash");
+/** A concept card's transcript line: the rating, and the miss when graded; `ungraded` when the grader was out. */
+export function ConceptCardLine({ output }: { output: unknown }) {
+	const d = output as ConceptResultDetails | undefined;
+	if (!d || d.ended) return null;
+	const g = d.graded;
+	const good = g && (g.outcome === "solved" || g.outcome === "solved_with_hints");
+	return (
+		<div data-testid="concept-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
+			<span className={good ? "text-emerald-500" : g ? "text-destructive" : undefined}>{good ? "✓" : g ? "✗" : "…"}</span>
+			<span className="min-w-0 truncate">{cut(d.pose.probe)}</span>
+			<span className="shrink-0 text-foreground">{g ? g.title : "ungraded"}</span>
+		</div>
+	);
 }
 
-/** The transcript face of a flash pose: the answered card line, nothing while pending. */
+/** A deck pose message holds only its card; it needs no assistant shell. */
+export function isFlashOnly(parts: readonly { type: string }[]): boolean {
+	return parts.length > 0 && parts.every((p) => p.type === "tool-flash" || p.type === "tool-concept");
+}
+
+/** The transcript face of a deck pose: the answered card line, nothing while pending. */
 export function FlashPoseRow({ parts }: { parts: readonly { type: string; state?: string; output?: unknown }[] }) {
-	return <>{parts.map((p, i) => (p.state === "output-available" ? <FlashCardLine key={i} output={p.output} /> : null))}</>;
+	return (
+		<>
+			{parts.map((p, i) =>
+				p.state !== "output-available" ? null : p.type === "tool-concept" ? <ConceptCardLine key={i} output={p.output} /> : <FlashCardLine key={i} output={p.output} />,
+			)}
+		</>
+	);
 }
