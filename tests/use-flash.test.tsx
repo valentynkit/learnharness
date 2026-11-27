@@ -25,7 +25,7 @@ const result = (over: { conf?: number; correct?: boolean } = {}) =>
 type Flash = ReturnType<typeof useFlash>;
 const TODAY = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8"));
 
-function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boolean; review?: boolean; chatDate?: string }) {
+function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boolean; review?: boolean; chatDate?: string; autoStart?: boolean }) {
 	const sent: unknown[] = [];
 	const posts: Record<string, unknown>[] = [];
 	let status = 200;
@@ -45,7 +45,7 @@ function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boole
 	};
 	let api!: Flash;
 	const Probe = (p: { messages: LhMessage[]; busy?: boolean }) => {
-		api = useFlash({ chatId: "c1", practice: opts.practice ?? true, nativeMessages: p.messages, send: (i) => { sent.push(i); return sendResult; }, busy: p.busy, review: opts.review });
+		api = useFlash({ chatId: "c1", practice: opts.practice ?? true, nativeMessages: p.messages, send: (i) => { sent.push(i); return sendResult; }, busy: p.busy, review: opts.review, autoStart: opts.autoStart });
 		return (
 			<>
 				<p data-testid="notice">{api.notice}</p>
@@ -302,4 +302,27 @@ test("Enter with no turn running goes straight to next", async () => {
 		assert.deepEqual(g.posts, [{ chatId: "c1", action: "next" }]);
 		assert.equal(g.api.queued, false);
 	} finally { await g.done(); }
+});
+
+test("?start=1 serves the first card once, then drops the param", async () => {
+	const replaced: string[] = [];
+	Object.assign(dom.window, { location: { href: "http://x/chat/c1?start=1", pathname: "/chat/c1", search: "?start=1", hash: "" }, history: { replaceState: (_s: unknown, _t: string, url: string) => { replaced.push(String(url)); } } });
+	const h = harness({ messages: [], autoStart: true });
+	await h.render([]);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.deepEqual(h.posts, [{ chatId: "c1", action: "next" }]);
+		await h.render([]);
+		assert.equal(h.posts.length, 1);
+		assert.deepEqual(replaced, ["/chat/c1"]);
+	} finally { await h.done(); }
+});
+
+test("no autoStart, no start", async () => {
+	const h = harness({ messages: [] });
+	await h.render([]);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.deepEqual(h.posts, []);
+	} finally { await h.done(); }
 });

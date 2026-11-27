@@ -21,8 +21,8 @@ async function call(body: Record<string, unknown>): Promise<string | null> {
 }
 
 /** The flash deck's seams in a practice chat: dock state, next/end, the `flash` text intercept. */
-export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown; busy?: boolean; review?: boolean }) {
-	const { chatId, practice, nativeMessages, send, busy = false, review = false } = opts;
+export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown; busy?: boolean; review?: boolean; autoStart?: boolean }) {
+	const { chatId, practice, nativeMessages, send, busy = false, review = false, autoStart = false } = opts;
 	const pending = practice ? pendingFlashOf(nativeMessages) : null;
 	const revealed = practice ? revealedFlashOf(nativeMessages) : null;
 	const deckOpen = practice && flashDeckOpen(nativeMessages);
@@ -71,6 +71,21 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		},
 		[chatId, release],
 	);
+
+	// Start review opens the chat with ?start=1: serve the first card once and drop the param.
+	const autoStarted = useRef(false);
+	useEffect(() => {
+		if (!autoStart || !practice || autoStarted.current) return;
+		autoStarted.current = true;
+		void act("next");
+		try {
+			const url = new URL(window.location.href);
+			url.searchParams.delete("start");
+			window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+		} catch {
+			// a missing history API leaves the param; the card is already served
+		}
+	}, [autoStart, practice, act]);
 
 	// A confident miss is probed once, and only for a card answered in this mount.
 	const seenPending = useRef(new Set<string>());

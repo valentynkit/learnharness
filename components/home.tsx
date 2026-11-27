@@ -17,8 +17,10 @@ import { PathInput } from "@/components/path-input";
 import { SessionStarter } from "@/components/start-session";
 import { TeachQueuePanel, teachOpening, useTeachQueue } from "@/components/teach-queue";
 import { SESSION_TYPE_LABEL, readLastSessionType, rememberSessionType } from "@/components/session-type";
-import { findOpenReviewChat } from "@/components/review-chat";
-import type { TurnUsage } from "@/src/core";
+import { startTodayReview } from "@/components/review-chat";
+import { TodayPanel, useTodayData } from "@/components/today-panel";
+import { ProgressPanel } from "@/components/progress-panel";
+import type { TurnUsage, WeekBlock } from "@/src/core";
 
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
@@ -26,41 +28,6 @@ import type { TurnUsage } from "@/src/core";
  * under the header and the new-session dock, both of which float over it
  * with no gradient scrims. Sessions live in the toggleable sidebar.
  */
-/** Local-date title of the day's flash chat. */
-export function reviewTitle(d: Date): string {
-	const p = (n: number) => String(n).padStart(2, "0");
-	return `Review ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-/** Minutes of flash due now (GET /api/flash); 0 until loaded or when nothing is due. */
-function useFlashMinutes(): number {
-	const [minutes, setMinutes] = useState(0);
-	useEffect(() => {
-		let live = true;
-		fetch("/api/flash")
-			.then((r) => (r.ok ? r.json() : {}))
-			.then((j: { minutes?: unknown }) => { if (live && typeof j.minutes === "number") setMinutes(j.minutes); })
-			.catch(() => {});
-		return () => { live = false; };
-	}, []);
-	return minutes;
-}
-
-export function ReviewButton({ minutes, onStart, disabled }: { minutes: number; onStart: () => void; disabled?: boolean }) {
-	const due = minutes > 0;
-	return (
-		<button
-			type="button"
-			data-testid="review-button"
-			disabled={!due || disabled}
-			onClick={onStart}
-			className="mb-2 rounded-sm border border-border bg-card px-3 py-1.5 font-ui text-xs text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card"
-		>
-			{due ? `Review  ~${minutes} min` : "Review: nothing due"}
-		</button>
-	);
-}
-
 export function Home({
 	initialConfigured,
 	rendering = true,
@@ -139,7 +106,32 @@ export function Home({
 	// The chain table is CONTROLLED off this id set (the lifted pick).
 	const pickedIds = useMemo(() => new Set(practiceProps.map((p) => p.id)), [practiceProps]);
 	const teachQueue = useTeachQueue();
-	const flashMinutes = useFlashMinutes();
+	const todayData = useTodayData();
+	// Progress: a panel over home, opened from Today or by /?progress=1; Esc closes it.
+	const [progressOpen, setProgressOpen] = useState(false);
+	const [progressWeeks, setProgressWeeks] = useState<{ last: WeekBlock | null; error: string }>({ last: null, error: "" });
+	useEffect(() => {
+		if (new URLSearchParams(window.location.search).get("progress") === "1") setProgressOpen(true);
+	}, []);
+	useEffect(() => {
+		if (!progressOpen) return;
+		let live = true;
+		fetch("/api/week?weeksAgo=1", { cache: "no-store" })
+			.then(async (r) => ({ ok: r.ok, json: (await r.json().catch(() => ({}))) as WeekBlock & { error?: string } }))
+			.then(({ ok, json }) => live && setProgressWeeks(ok ? { last: json, error: "" } : { last: null, error: json.error ?? "" }))
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [progressOpen]);
+	const closeProgress = useCallback(() => {
+		setProgressOpen(false);
+		const url = new URL(window.location.href);
+		if (url.searchParams.has("progress")) {
+			url.searchParams.delete("progress");
+			window.history.replaceState(null, "", url);
+		}
+	}, []);
 
 	/* FINISH DICTATION FIRST (owner, 2026-10-01): Enter may arrive while a
 	 * run is live with the topic still deferred in the run's buffer — stop
@@ -155,7 +147,7 @@ export function Home({
 	};
 	const startReview = () => void begin("practice", true);
 	const begin = async (kind: "teach" | "practice", review?: boolean) => {
-		const t = review ? reviewTitle(new Date()) : topicRef.current.trim();
+		const t = review ? "Review" : topicRef.current.trim();
 		if (!t || startingRef.current) return;
 		// Unconfigured: the send INTERCEPTS into the setup flow (the draft
 		// stays in the textarea; the learner sends it after Save).
@@ -183,13 +175,12 @@ export function Home({
 		setBusy(true);
 		setStartError(false);
 		try {
-			// Today's Review chat with a card or deck still open is resumed, not duplicated.
+			// Start review always resumes today's chat; it is created only when the day has none.
 			if (review) {
-				const open = await findOpenReviewChat(t);
-				if (open) {
-					router.push(`/chat/${open}`);
-					return;
-				}
+				const target = await startTodayReview();
+				rememberSessionType("practice");
+				router.push(target);
+				return;
 			}
 			// The map context (owner, 2026-10-04): picks in EITHER mode ride
 			// the CREATION as graphContext — the server writes a
@@ -199,8 +190,7 @@ export function Home({
 			const target = await starterRef.current.start({
 				title: t,
 				...(kind === "practice" ? { kind: "practice" } : {}),
-				...(review ? { openingPrompt: "flash" } : {}),
-				...(!review && practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
+				...(practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong));
 			rememberSessionType(kind);
 			router.push(target);
@@ -286,7 +276,14 @@ export function Home({
 						}}
 						onContinue={(id) => router.push(`/chat/${id}`)}
 					/>
-					<ReviewButton minutes={flashMinutes} onStart={startReview} disabled={busy} />
+					<TodayPanel
+						today={todayData.today}
+						week={todayData.week}
+						error={todayData.error}
+						onStart={startReview}
+						onProgress={() => setProgressOpen(true)}
+						busy={busy}
+					/>
 					<ComposerActions
 						picker={(practiceProps.length > 0 || mode === "practice") && (
 							<NodePickerControl
@@ -390,6 +387,8 @@ export function Home({
 					/>
 				</div>
 			</div>
+
+			{progressOpen && <ProgressPanel week={todayData.week} last={progressWeeks.last} error={todayData.error || progressWeeks.error} onClose={closeProgress} />}
 
 			{/* First-run setup (unconfigured): the CTA's target and the send
 			    interception's landing surface — stage 1 is the self-contained

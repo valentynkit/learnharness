@@ -229,6 +229,7 @@ export function Chat({
 	kind = "teach",
 	review = false,
 	reviewDate,
+	autoStart = false,
 }: {
 	chatId: string;
 	title: string;
@@ -236,6 +237,8 @@ export function Chat({
 	review?: boolean;
 	/** The Review chat's local date (YYYY-MM-DD); a later `today` means midnight passed. */
 	reviewDate?: string;
+	/** Opened by Start review (?start=1): serve the first card on mount. */
+	autoStart?: boolean;
 	initialMessages: LhMessage[];
 	/** Memory-only settlement notice supplied on reopening. */
 	initialError?: string;
@@ -480,7 +483,7 @@ export function Chat({
 	const busy = localStream || turnInFlight;
 	const busyRef = useRef(busy);
 	busyRef.current = busy;
-	const flash = useFlash({ chatId, practice: kind === "practice", nativeMessages, send, busy, review });
+	const flash = useFlash({ chatId, practice: kind === "practice", nativeMessages, send, busy, review, autoStart });
 	// The attach handoff (stream-reattach wave): the moment a resumed
 	// stream takes over the rendering — the SDK left "ready", so
 	// submitted/streaming means chunks are flowing — localStream covers
