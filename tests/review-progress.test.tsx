@@ -17,8 +17,8 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "
 describe("ReviewProgress", () => {
 	it("mid-card: counts and minutes, the other deck dimmed, no colours on the cells", () => {
 		const html = renderToStaticMarkup(<ReviewProgress today={today} conceptsEnabled />);
-		assert.match(text(html), /Problems 10 \/ 15 · ~5 min left/);
-		assert.match(text(html), /Concepts 0 \/ 4/);
+		assert.match(text(html), /Problem cards 10 of 15 in today(&#x27;|')s set · ~5 min left/);
+		assert.match(text(html), /Concept cards 0 of 4/);
 		const cells = html.match(/data-testid="review-cell"[^>]*>/g) ?? [];
 		assert.equal(cells.length, 15);
 		assert.equal(cells.filter((c) => c.includes('data-filled="true"')).length, 10);
@@ -27,13 +27,13 @@ describe("ReviewProgress", () => {
 	});
 
 	it("hover title carries the buckets", () => {
-		assert.match(renderToStaticMarkup(<ReviewProgress today={today} />), /title="6 recalled · 3 helped · 1 missed"/);
+		assert.match(renderToStaticMarkup(<ReviewProgress today={today} />), /title="6 from memory · 3 with help · 1 missed"/);
 	});
 
 	it("plan done: full bar and the k hint", () => {
 		const t = withProblems({ state: "plan_done", done: 15, left: 20, minutes_left: 0 });
 		const html = renderToStaticMarkup(<ReviewProgress today={t} />);
-		assert.match(text(html), /plan done · k for more/);
+		assert.match(text(html), /Today&#x27;s set done · k reviews more/);
 		assert.equal((html.match(/data-filled="true"/g) ?? []).length, 15);
 	});
 
@@ -42,8 +42,8 @@ describe("ReviewProgress", () => {
 	});
 
 	it("Concepts slot points at /warmup while the deck is not shipped", () => {
-		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} conceptsEnabled={false} />)), /Concepts · \/warmup in Claude Code/);
-		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} compact conceptsEnabled={false} />)), /^P 10\/15 · \/warmup · ~5 min$/);
+		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} conceptsEnabled={false} />)), /Concept cards · off/);
+		assert.match(text(renderToStaticMarkup(<ReviewProgress today={today} compact conceptsEnabled={false} />)), /^P 10\/15 · C off · ~5 min$/);
 	});
 
 	it("a session across midnight says new day instead of resetting the bar", () => {
@@ -73,21 +73,21 @@ describe("hand-off", () => {
 
 	it("text is the spec's, with Enter start when Concepts can start", () => {
 		const out = text(renderToStaticMarkup(<ReviewHandoff today={crossed} conceptsEnabled />));
-		assert.match(out, /Problems 15 done in 11 min · 11 recalled · 3 helped · 1 missed/);
-		assert.match(out, /Concepts 4 cards · ~18 min/);
-		assert.match(out, /Enter start · k more problems · q stop/);
+		assert.match(out, /Problem cards 15 done in 11 min · 11 from memory · 3 with help · 1 missed/);
+		assert.match(out, /Concept cards next 4 in today(&#x27;|')s set · ~18 min/);
+		assert.match(out, /Enter start · k more problem cards · q stop/);
 	});
 
 	it("colours only here: recalled, helped, missed", () => {
 		const html = renderToStaticMarkup(<ReviewHandoff today={crossed} conceptsEnabled />);
-		assert.match(html, /emerald/);
-		assert.match(html, /destructive/);
+		assert.match(html, /res-good/);
+		assert.match(html, /res-miss/);
 	});
 
 	it("without Concepts the slot points at /warmup and Enter finishes", () => {
 		const out = text(renderToStaticMarkup(<ReviewHandoff today={crossed} conceptsEnabled={false} />));
-		assert.match(out, /Concepts · \/warmup in Claude Code/);
-		assert.match(out, /Enter finish · k more problems · q stop/);
+		assert.match(out, /Concept cards · off/);
+		assert.match(out, /Enter finish · k more problem cards · q stop/);
 	});
 
 	it("no k when the deck has nothing left", () => {
@@ -113,19 +113,19 @@ describe("end lines", () => {
 
 	it("one line per deck and one Remember line", () => {
 		assert.deepEqual(reviewEndLines(summaryOf(t)), [
-			"Review done · Problems 15 · 11 recalled · Concepts 4 · 3 recalled · 29 min",
+			"Review done · Problem cards 15 · 11 from memory · Concept cards 4 · 3 from memory · 29 min",
 			"Remember: Rotate in place · you said 90 · gcd(n, k) cycles of jumps by k",
 		]);
 	});
 
 	it("a deck not worked is left out and no remember means one line", () => {
 		const lines = reviewEndLines(summaryOf({ ...t, concepts: { ...t.concepts, done: 0, recalled: 0, secs: 0 }, remember: null }));
-		assert.deepEqual(lines, ["Review done · Problems 15 · 11 recalled · 17 min"]);
+		assert.deepEqual(lines, ["Review done · Problem cards 15 · 11 from memory · 17 min"]);
 	});
 
 	it("the transcript line renders both", () => {
 		const html = renderToStaticMarkup(<FlashEndLine data={{ items: 19, minutes: 29, review: summaryOf(t) }} />);
-		assert.match(text(html), /Review done · Problems 15 · 11 recalled · Concepts 4 · 3 recalled · 29 min/);
+		assert.match(text(html), /Review done · Problem cards 15 · 11 from memory · Concept cards 4 · 3 from memory · 29 min/);
 		assert.match(text(html), /Remember: Rotate in place/);
 		assert.doesNotMatch(html, /warmup/);
 	});

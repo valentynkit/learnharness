@@ -55,8 +55,8 @@ export function summaryOf(today: TodayBlock): ReviewSummary {
 /** The end of Review: one line per deck worked, at most one `Remember:` line. */
 export function reviewEndLines(s: ReviewSummary): string[] {
 	const parts = ["Review done"];
-	if (s.problems.done > 0) parts.push(`Problems ${s.problems.done} · ${s.problems.recalled} recalled`);
-	if (s.concepts.done > 0) parts.push(`Concepts ${s.concepts.done} · ${s.concepts.recalled} recalled`);
+	if (s.problems.done > 0) parts.push(`Problem cards ${s.problems.done} · ${s.problems.recalled} from memory`);
+	if (s.concepts.done > 0) parts.push(`Concept cards ${s.concepts.done} · ${s.concepts.recalled} from memory`);
 	parts.push(`${minutesOf(s.secs)} min`);
 	const lines = [parts.join(" · ")];
 	if (s.remember) lines.push(`Remember: ${s.remember.title} · you said ${s.remember.conf} · ${s.remember.key}`);

@@ -286,11 +286,11 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 			{handoff && (
 				<div data-testid="concepts-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">
 					<div>
-						<span className="text-foreground">Concepts</span> {handoff.done} done in {handoff.minutes} min ·{" "}
-						<span className="text-emerald-500">{handoff.recalled} recalled</span> · <span className="text-amber-500">{handoff.helped} helped</span> ·{" "}
-						<span className="text-destructive">{handoff.missed} missed</span>
+						<span className="text-foreground">Concept cards</span> {handoff.done} done in {handoff.minutes} min ·{" "}
+						<span className="text-[var(--res-good)]">{handoff.recalled} from memory</span> · <span className="text-[var(--res-help)]">{handoff.helped} with help</span> ·{" "}
+						<span className="text-[var(--res-miss)]">{handoff.missed} missed</span>
 					</div>
-					<div className="text-right">Enter finish{handoff.more ? " · k more concepts" : ""} · q stop</div>
+					<div className="text-right">Enter finish{handoff.more ? " · k more concept cards" : ""} · q stop</div>
 				</div>
 			)}
 			<div className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="concept-footer">

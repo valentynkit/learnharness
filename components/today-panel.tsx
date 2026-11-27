@@ -128,7 +128,7 @@ export function TodayPanel({
 	} else {
 		title = <>Daily review <span className="font-normal text-foreground">✓ done · {cards} cards · {spent} min</span></>;
 		if (left > 0) {
-			status = <span title={SET_HINT}>Today's set done · {left} reviews more</span>;
+			status = <span title={SET_HINT}>Today's set done · more are optional</span>;
 			action = (
 				<button type="button" data-testid="more-review" disabled={busy} onClick={onStart} className="text-muted-foreground transition-colors hover:text-foreground cursor-pointer disabled:cursor-default disabled:opacity-50">
 					Review more (optional)

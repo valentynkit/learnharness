@@ -217,7 +217,7 @@ test("the end line is two lines, singular for one item", async () => {
 	try {
 		await act(async () => root.render(<FlashEndLine data={{ items: 1, minutes: 2 }} />));
 		const lines = [...host.querySelectorAll("[data-testid='flash-end-line'] > *")].map((n) => n.textContent);
-		assert.deepEqual(lines, ["1 item, 2 min", "Warm-up next: /warmup in Claude Code"]);
+		assert.deepEqual(lines, ["1 item, 2 min"]);
 		await act(async () => root.render(<FlashEndLine data={{ items: 3, minutes: 1 }} />));
 		assert.equal(host.querySelector("[data-testid='flash-end-line'] > *")!.textContent, "3 items, 1 min");
 	} finally { await act(async () => root.unmount()); host.remove(); }
@@ -229,12 +229,12 @@ test("a Review chat loads today on mount and again when the record moves; the li
 	try {
 		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
 		assert.equal(h.todayFetches.length, 1);
-		assert.match(h.host.textContent!, /Problems.*10 \/ 15 · ~5 min left/);
+		assert.match(h.host.textContent!, /Problem cards.*10 of 15 in today(&#x27;|')s set · ~5 min left/);
 		const marker = { id: "m1", role: "custom", customType: "flash-context", content: "x", display: false, details: { ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
 		await h.render([pose, result({ conf: 50 }), marker]);
 		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
 		assert.equal(h.api.revealed, null);
-		assert.match(h.host.textContent!, /Problems.*10 \/ 15/);
+		assert.match(h.host.textContent!, /Problem cards.*10 of 15/);
 		assert.ok(h.todayFetches.length >= 2);
 	} finally { await h.done(); }
 });
@@ -273,7 +273,7 @@ test("setToday replaces the block with the one an answer returned", async () => 
 	try {
 		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
 		await act(async () => { h.api.setToday({ ...TODAY, problems: { ...TODAY.problems, done: 11 } }); });
-		assert.match(h.host.textContent!, /11 \/ 15/);
+		assert.match(h.host.textContent!, /11 of 15/);
 	} finally { await h.done(); }
 });
 

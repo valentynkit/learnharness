@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { handoffOf, type DeckBlock, type TodayBlock } from "@/src/core";
 
-/** Concepts runs in Claude Code (/warmup) until the owner rules on the grader test; flipping this one constant ships the deck in the app. */
+/** The Concepts deck in the Review dock; false turns it off (the slot then reads "Concept cards · off"). */
 export const CONCEPTS_ENABLED = true;
 
 const COMPACT_BELOW = 560;
 const MAX_CELLS = 24;
-const WARMUP = "Concepts · /warmup in Claude Code";
+const WARMUP = "Concept cards · off";
 
 type DeckName = "problems" | "concepts";
 
@@ -30,7 +30,7 @@ function Bar({ deck }: { deck: DeckBlock }) {
 	);
 }
 
-const NAME: Record<DeckName, string> = { problems: "Problems", concepts: "Concepts" };
+const NAME: Record<DeckName, string> = { problems: "Problem cards", concepts: "Concept cards" };
 
 /** The quiet line while reviewing (design §6.2): no colours, no percentages. */
 export function ReviewProgress({
@@ -85,16 +85,16 @@ export function ReviewProgress({
 			</div>
 		);
 	}
-	const title = `${cur.recalled} recalled · ${cur.helped} helped · ${cur.missed} missed`;
-	const tail = cur.state === "plan_done" ? "plan done · k for more" : `~${cur.minutes_left} min left`;
+	const title = `${cur.recalled} from memory · ${cur.helped} with help · ${cur.missed} missed`;
+	const tail = cur.state === "plan_done" ? "Today's set done · k reviews more" : `~${cur.minutes_left} min left`;
 	if (isCompact) {
 		const initial = (d: DeckName) => (d === "problems" ? "P" : "C");
 		const o = today[other];
-		const mid = otherOff ? "/warmup" : `${initial(other)} ${o.done}/${o.plan}`;
+		const mid = otherOff ? "C off" : `${initial(other)} ${o.done}/${o.plan}`;
 		const first = `${initial(deck)} ${cur.done}/${cur.plan}`;
 		return (
 			<div ref={ref} data-testid="review-progress" title={title} className={cn(line, "px-4 pt-3")}>
-				{deck === "problems" ? `${first} · ${mid}` : `${mid} · ${first}`} · {cur.state === "plan_done" ? "plan done" : `~${cur.minutes_left} min`}
+				{deck === "problems" ? `${first} · ${mid}` : `${mid} · ${first}`} · {cur.state === "plan_done" ? "set done" : `~${cur.minutes_left} min`}
 			</div>
 		);
 	}
@@ -104,12 +104,12 @@ export function ReviewProgress({
 				<span className="text-foreground">{NAME[deck]}</span>{" "}
 				<Bar deck={cur} />{" "}
 				<span className="tabular-nums">
-					{cur.done} / {cur.plan}
+					{cur.done} of {cur.plan} in today's set
 				</span>{" "}
 				<span>· {tail}</span>{" "}
 			</span>
 			<span className="shrink-0 opacity-60">
-				{otherOff ? WARMUP : `${NAME[other]} ${today[other].done} / ${today[other].plan}`}
+				{otherOff ? WARMUP : `${NAME[other]} ${today[other].done} of ${today[other].plan}`}
 			</span>
 		</div>
 	);
@@ -123,15 +123,15 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 	return (
 		<div data-testid="review-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">
 			<div>
-				<span className="text-foreground">Problems</span> {h.done} done in {h.minutes} min ·{" "}
-				<span className="text-emerald-500">{h.recalled} recalled</span> · <span className="text-amber-500">{h.helped} helped</span> ·{" "}
-				<span className="text-destructive">{h.missed} missed</span>
+				<span className="text-foreground">Problem cards</span> {h.done} done in {h.minutes} min ·{" "}
+				<span className="text-[var(--res-good)]">{h.recalled} from memory</span> · <span className="text-[var(--res-help)]">{h.helped} with help</span> ·{" "}
+				<span className="text-[var(--res-miss)]">{h.missed} missed</span>
 			</div>
 			<div className="flex flex-wrap items-baseline justify-between gap-x-4">
 				<span>
 					{h.concepts ? (
 						<>
-							<span className="text-foreground">Concepts</span> {h.concepts.cards} cards · ~{h.concepts.minutes} min
+							<span className="text-foreground">Concept cards next</span> {h.concepts.cards} in today's set · ~{h.concepts.minutes} min
 						</>
 					) : (
 						WARMUP
@@ -139,7 +139,7 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 				</span>
 				<span>
 					{enter}
-					{h.moreProblems ? " · k more problems" : ""} · q stop
+					{h.moreProblems ? " · k more problem cards" : ""} · q stop
 				</span>
 			</div>
 		</div>

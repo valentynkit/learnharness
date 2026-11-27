@@ -49,7 +49,7 @@ describe("Daily review panel", () => {
 	it("both decks past their set: the set is done, k reviews more, Review more (optional)", () => {
 		const t = block({ state: "plan_done", done: 17, plan: 15, recalled: 17, helped: 0, missed: 0, left: 3 }, { state: "plan_done", done: 4, plan: 4, recalled: 4, helped: 0, missed: 0, left: 2, secs: 600 });
 		const out = text(render({ today: t }));
-		assert.match(out, /Today's set done · 5 reviews more/);
+		assert.match(out, /Today's set done · more are optional/);
 		assert.match(out, /Review more \(optional\)/);
 		assert.match(out, /✓ 15 of 15 done · 2 extra/);
 		assert.doesNotMatch(out, /Start review/);

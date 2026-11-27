@@ -47,7 +47,7 @@ export function statRows(week: WeekBlock, last: WeekBlock | null): StatRow[] {
 	const lastErrors = l?.confident_errors.length;
 	return [
 		{ label: "Days you reviewed", why: "", now: `${t.review_days} of ${elapsed} so far`, last: l && last ? `${l.review_days} of ${elapsedDays(last)}` : "" },
-		{ label: "Days you finished today's set", why: "", now: String(t.plan_days), last: l ? String(l.plan_days) : "" },
+		{ label: "Days you finished the daily set", why: "all problem cards in the set and 3+ concept cards", now: String(t.plan_days), last: l ? String(l.plan_days) : "" },
 		{ label: "Answered from memory", why: "without the options or a hint", now: `${t.recall_rate.recalled} of ${t.recall_rate.of}${pct(t.recall_rate.recalled, t.recall_rate.of)}`, last: l ? `${l.recall_rate.recalled} of ${l.recall_rate.of}${pct(l.recall_rate.recalled, l.recall_rate.of)}` : "" },
 		{ label: "Right while sure (80%+)", why: "is your confidence trustworthy", now: `${t.calibration.right} of ${t.calibration.of}`, last: l ? `${l.calibration.right} of ${l.calibration.of}` : "" },
 		{

@@ -38,7 +38,7 @@ export function FlashEndLine({ data }: { data: { items: number; minutes: number;
 		<div data-testid="flash-end-line" className="my-4 text-center font-ui text-xs text-muted-foreground">
 			{data.notice && <div>{data.notice}</div>}
 			<div>{data.items} {data.items === 1 ? "item" : "items"}, {data.minutes} min</div>
-			{!data.notice && <div>Warm-up next: /warmup in Claude Code</div>}
+			
 		</div>
 	);
 }

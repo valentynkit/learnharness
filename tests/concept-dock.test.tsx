@@ -121,8 +121,8 @@ test("the end-of-plan line offers finish and more concepts; k asks for the next 
 	const today = { ...TODAY, concepts: { ...TODAY.concepts, state: "plan_done", plan: 4, done: 4, recalled: 3, helped: 1, missed: 0, left: 3, secs: 600 } };
 	const { host, done } = await mount(dock({ pending: null, review: true, today, onNext: () => nexts++, onHandoff: () => handoffs++, revealed: { toolCallId: ID, details: graded() } }));
 	try {
-		assert.match(host.querySelector('[data-testid="concepts-handoff"]')!.textContent!, /Concepts 4 done in 10 min/);
-		assert.match(host.textContent!, /Enter finish · k more concepts · q stop/);
+		assert.match(host.querySelector('[data-testid="concepts-handoff"]')!.textContent!, /Concept cards 4 done in 10 min/);
+		assert.match(host.textContent!, /Enter finish · k more concept cards · q stop/);
 		await key("k");
 		await key("Enter");
 		assert.deepEqual([nexts, handoffs], [1, 1]);

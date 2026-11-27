@@ -23,7 +23,7 @@ test("the stats rows are the spec's, this week against last", () => {
 	const rows = statRows(week, last);
 	assert.deepEqual(rows.map((r) => [r.label, r.now, r.last]), [
 		["Days you reviewed", "3 of 4 so far", "5 of 7"],
-		["Days you finished today's set", "1", "0"],
+		["Days you finished the daily set", "1", "0"],
 		["Answered from memory", "20 of 31 (65%)", "25 of 39 (64%)"],
 		["Right while sure (80%+)", "9 of 12", "10 of 14"],
 		["Wrong while sure (80%+)", "3", "none"],
