@@ -21,7 +21,9 @@ import { localDate } from "@/src/core";
 import {
 	SidebarList,
 	activateNavItem,
+	archiveActionOf,
 	buildSidebarModel,
+	todayReviewChat,
 	useSidebarFolds,
 	type Expanded,
 } from "@/components/sidebar-sections";
@@ -555,6 +557,7 @@ function SessionsSidebar() {
 	   right-clicked — assigned into a ref before the state flip so the
 	   shell measures it on its first (hidden) pass. */
 	const [ctxChatId, setCtxChatId] = useState<string | null>(null);
+	const ctxChat = chats?.find((c) => c.id === ctxChatId);
 	const ctxAnchorRef = useRef<HTMLElement | null>(null);
 	const [renamingId, setRenamingId] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState<ChatListItem | null>(null);
@@ -612,6 +615,43 @@ function SessionsSidebar() {
 			console.error("rename failed:", err); // keep the old title
 		}
 	}, []);
+
+	// Archive/Unarchive: PUT the flag, patch the snapshot at once (the
+	// chats-changed event is the backstop). Not conversation activity, so
+	// the row keeps its place in recency order.
+	const setArchived = useCallback(async (id: string, archived: boolean) => {
+		try {
+			const res = await fetch(`/api/chats/${id}`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ archived }),
+			});
+			if (!res.ok) throw new Error(`archive failed: ${res.status}`);
+			setChats((prev) => (prev ? prev.map((c) => (c.id === id ? { ...c, archived: archived || undefined } : c)) : prev));
+		} catch (err) {
+			console.error("archive failed:", err);
+		}
+	}, []);
+
+	// ⌘⇧R: today's Review chat if the list has one, else home (where Start
+	// review lives). The list is fetched when the sidebar has not loaded it.
+	useEffect(() => {
+		const event = kbdEventForAction("open-review");
+		const onOpenReview = async () => {
+			let list = chatsRef.current;
+			if (!list) {
+				try {
+					list = ((await (await fetch("/api/chats", { cache: "no-store" })).json()) as { chats: ChatListItem[] }).chats;
+				} catch {
+					list = [];
+				}
+			}
+			const review = todayReviewChat(list, localDate(new Date()));
+			router.push(review ? `/chat/${review.id}` : "/");
+		};
+		window.addEventListener(event, onOpenReview);
+		return () => window.removeEventListener(event, onOpenReview);
+	}, [router]);
 
 	// Delete success: patch the list instantly (the poll is the backstop),
 	// navigate home if the open session died (the chat view unmounts —
@@ -850,7 +890,7 @@ function SessionsSidebar() {
 
 				{/* The context menu (wave 6 + the extraction-UX redesign): the
 				    coverage block above, then exactly two management actions
-				    (owner ruling — no more). MenuShell owns placement/focus/arrow
+				    (owner ruling), plus Archive for the chats that can be archived. MenuShell owns placement/focus/arrow
 				    cycling; the dismissal effect above owns the contract. */}
 				{ctxChatId !== null && (
 					<MenuShell
@@ -898,6 +938,20 @@ function SessionsSidebar() {
 						>
 							Export as Markdown…
 						</button>
+						{ctxChat && archiveActionOf(ctxChat) && (
+							<button
+								type="button"
+								data-testid="ctx-archive"
+								onClick={() => {
+									const unarchive = archiveActionOf(ctxChat) === "unarchive";
+									setCtxChatId(null);
+									void setArchived(ctxChat.id, !unarchive);
+								}}
+								className="flex items-center rounded-lg px-2.5 py-1.5 text-left text-foreground transition-colors hover:bg-accent"
+							>
+								{archiveActionOf(ctxChat) === "unarchive" ? "Unarchive" : "Archive"}
+							</button>
+						)}
 						<button
 							type="button"
 							data-testid="ctx-delete"

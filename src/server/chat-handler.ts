@@ -186,6 +186,13 @@ export async function handleChatRequest(
 	return handleChatInput(chatId, input, buildAgent);
 }
 
+/** A learner-authored input takes an archived chat out of Archived; the
+ *  wake, continue and retry paths are not the learner sending. */
+function leaveArchivedOnInput(chatId: string, input: TurnInput): void {
+	if (input.type === "steers" || input.type === "continue" || input.type === "retry" || input.type === "retry-question") return;
+	if (stores.chatStore.getChat(chatId)?.archived) stores.chatStore.setArchived(chatId, false);
+}
+
 /**
  * The turn composition: one input event → native record appends → one
  * agent turn as a background object. Also the wake pipeline's entry
@@ -345,6 +352,7 @@ export async function handleChatInput(
 			console.error(`[chat ${chatId}] write-ahead persist failed:`, err);
 			return new Response("Your input could not be saved. Please try again.", { status: 500 });
 		}
+		leaveArchivedOnInput(chatId, input);
 		emit("record-changed", { chatId });
 		return settledTurnResponse(); // the cheap terminal — no beginTurn, no turn
 	}
@@ -378,6 +386,7 @@ export async function handleChatInput(
 		endTurn(chatId);
 		return new Response("Your input could not be saved. Please try again.", { status: 500 });
 	}
+	leaveArchivedOnInput(chatId, input);
 	// Visibility bookkeeping is not the canonical save. Its failure must
 	// neither misreport a saved input as lost nor prevent the turn running.
 	try {

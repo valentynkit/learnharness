@@ -65,6 +65,7 @@ import { useFlash } from "@/components/use-flash";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
 import { TopBar } from "@/components/top-bar";
+import { ArchivedNote } from "@/components/archived-note";
 import type { ArtifactPartProps, JobRecord, Phase3, QuestionAnswerData, QuestionFormDraft, TurnUsage, SessionPricing } from "@/src/core";
 import type { LhViewMessage } from "@/src/core";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
@@ -226,6 +227,7 @@ export function Chat({
 	initiallyCompacting = false,
 	initialConfigured = false,
 	kind = "teach",
+	initialArchived = false,
 }: {
 	chatId: string;
 	title: string;
@@ -236,6 +238,9 @@ export function Chat({
 	 *  renders no phase chip (no probe→teach arc applies) and a Practice
 	 *  tag rides the header instead. */
 	kind?: "teach" | "practice";
+	/** The chat was filed under Archived when opened: a send moves it out
+	 *  (the server clears the flag) and the transcript says so. */
+	initialArchived?: boolean;
 	initialPrompt?: string;
 	/** A teacher turn is running server-side but attached to no client
 	 * (navigated away mid-turn, returned while in flight). */
@@ -1427,6 +1432,7 @@ export function Chat({
 					<SessionMessageNavigation />
 					<ConversationContent className="min-h-full gap-0 p-0">
 						<div data-session-find-root="" className={`${COLUMN} flex flex-1 flex-col gap-4 pt-4`}>
+							<ArchivedNote initialArchived={initialArchived} sent={nativeMessages.length > initialMessages.length} />
 							{messages.length === 0 && !busy && (
 								<ConversationEmptyState
 									title="New session"

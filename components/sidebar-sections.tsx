@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { fuzzyScore, sectionOf } from "@/src/core";
+import { fuzzyScore, isReviewChat, sectionOf } from "@/src/core";
 import type { ChatListItem, Section } from "@/src/core";
 import { cn } from "@/lib/utils";
 
@@ -137,6 +137,17 @@ export function buildSidebarModel(input: {
 	return { search: false, sections, nav };
 }
 
+/** Today's Review chat, if one exists. */
+export function todayReviewChat(chats: ChatListItem[], today: string): ChatListItem | undefined {
+	return chats.find((c) => sectionOf(c, today) === "review");
+}
+
+/** The row menu's entry: review chats file themselves, so they get none. */
+export function archiveActionOf(chat: ChatListItem): "archive" | "unarchive" | null {
+	if (isReviewChat(chat)) return null;
+	return chat.archived ? "unarchive" : "archive";
+}
+
 /** What Enter does on a walked entry. */
 export function activateNavItem(
 	item: NavItem,
@@ -171,15 +182,28 @@ export function SidebarList({
 		renderRow(item.chat, { index: item.index, tag: item.tag, kbdSelected: item.index === kbdIndex });
 	const selected = (i: number) => i === kbdIndex && "bg-accent/60 ring-1 ring-border";
 
+	// ↑/↓ on a focused entry move to the neighbouring one; folded sections have
+	// no rows in the DOM, so they are skipped. Enter is the entry's own click.
+	const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+		if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+		if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+		const from = (e.target as HTMLElement).closest?.("[data-nav]");
+		if (!from) return;
+		const to = Number(from.getAttribute("data-nav")) + (e.key === "ArrowDown" ? 1 : -1);
+		const el = e.currentTarget.querySelector<HTMLElement>(`[data-nav="${to}"]`);
+		e.preventDefault();
+		el?.focus();
+	};
+
 	if (model.search) {
 		return (
-			<div>
+			<div onKeyDown={onKeyDown}>
 				{model.nav.map((item) => (item.kind === "row" ? row(item) : null))}
 			</div>
 		);
 	}
 	return (
-		<div>
+		<div onKeyDown={onKeyDown}>
 			{model.sections.map((s) => {
 				const header = model.nav.find((i) => i.kind === "header" && i.section === s.id)!;
 				return (

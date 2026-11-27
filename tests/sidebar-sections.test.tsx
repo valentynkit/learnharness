@@ -10,12 +10,15 @@ import {
 	FOLDS_KEY,
 	activateNavItem,
 	SidebarList,
+	archiveActionOf,
 	buildSidebarModel,
 	readFolds,
+	todayReviewChat,
 	useSidebarFolds,
 	type NavItem,
 } from "../components/sidebar-sections.tsx";
 import { SessionRow } from "../components/sidebar.tsx";
+import { KEYBOARD_ACTIONS, actionForBinding } from "../src/core/keyboard.ts";
 import type { ChatListItem } from "../src/core/index.ts";
 
 const dom = parseHTML("<html><body></body></html>");
@@ -32,6 +35,8 @@ Object.assign(globalThis, {
 	localStorage: localStorageShim,
 	IS_REACT_ACT_ENVIRONMENT: true,
 });
+let focused: Element | undefined;
+dom.window.HTMLElement.prototype.focus = function () { focused = this; };
 dom.window.HTMLElement.prototype.scrollIntoView = function () {};
 
 const TODAY = "2026-11-27";
@@ -139,6 +144,22 @@ describe("buildSidebarModel", () => {
 		assert.equal(tags[old.id], "Archived");
 	});
 
+	it("todayReviewChat finds today's review chat only", () => {
+		const r = todayReview();
+		assert.equal(todayReviewChat([chat(), pastReview(), r], TODAY)?.id, r.id);
+		assert.equal(todayReviewChat([chat(), pastReview()], TODAY), undefined);
+	});
+});
+
+describe("archiveActionOf", () => {
+	it("Archive on Practice and Learn rows, Unarchive on archived rows, nothing on review rows", () => {
+		assert.equal(archiveActionOf(chat()), "archive");
+		assert.equal(archiveActionOf(chat({ kind: "practice" })), "archive");
+		assert.equal(archiveActionOf(chat({ archived: true })), "unarchive");
+		assert.equal(archiveActionOf(todayReview()), null);
+		assert.equal(archiveActionOf(pastReview()), null);
+		assert.equal(archiveActionOf({ ...chat({ title: "Review 2026-11-02" }) }), null);
+	});
 });
 
 describe("activateNavItem", () => {
@@ -162,6 +183,13 @@ describe("SessionRow tag", () => {
 		const html = (tag?: string) => renderToStaticMarkup(<SessionRow chat={chat()} active={false} onOpen={() => {}} tag={tag} />);
 		assert.match(html("Archived"), /data-testid="section-tag"[^>]*>Archived</);
 		assert.doesNotMatch(html(), /section-tag/);
+	});
+});
+
+describe("⌘⇧R", () => {
+	it("is a registered global action with no other binding on it", () => {
+		assert.equal(actionForBinding("mod+shift+r"), "open-review");
+		assert.equal(KEYBOARD_ACTIONS.filter((a) => a.binding === "mod+shift+r").length, 1);
 	});
 });
 
@@ -194,6 +222,7 @@ async function mount(chats: ChatListItem[]) {
 	chatsNow = chats;
 	opened.length = 0;
 	history = 0;
+	focused = undefined;
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -210,6 +239,13 @@ const qa = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
 async function click(el: Element) {
 	await act(async () => { el.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
 }
+async function key(target: Element, k: string) {
+	const event = new dom.window.Event("keydown", { bubbles: true, cancelable: true });
+	Object.defineProperty(event, "key", { value: k });
+	await act(async () => { target.dispatchEvent(event); });
+	return event;
+}
+
 describe("SidebarList", () => {
 	it("renders plain-text headers, the History row and Archived N folded", async () => {
 		await mount([todayReview(), chat({ title: "Practice one", kind: "practice" }), chat({ archived: true }), chat({ archived: true })]);
@@ -243,6 +279,23 @@ describe("SidebarList", () => {
 		assert.match(older.textContent!, /3 older/);
 		await click(older);
 		assert.equal(qa('[data-testid="session-row"]').length, 8);
+	});
+
+	it("↑/↓ walk headers and visible rows in order, skipping folded sections", async () => {
+		const learn = many(2);
+		await mount([todayReview(), ...learn, chat({ archived: true })]);
+		const nav = (i: number) => q(`[data-nav="${i}"]`);
+		// #review, review row, history, #learn, learn1, learn2, #archived (folded)
+		assert.equal(qa("[data-nav]").length, 7);
+		await key(nav(1), "ArrowDown");
+		assert.equal(focused, nav(2));
+		await key(nav(2), "ArrowDown");
+		assert.equal(focused, nav(3));
+		assert.equal(nav(3).getAttribute("data-section"), "learn");
+		await key(nav(6), "ArrowDown");
+		assert.equal(focused, nav(3), "no wrap past the last row: focus stays put");
+		await key(nav(4), "ArrowUp");
+		assert.equal(focused, nav(3));
 	});
 
 	it("Enter on a header toggles it (a header is a real button, Enter is its click)", async () => {
