@@ -1,41 +1,99 @@
 "use client";
 
 import { useEffect } from "react";
-import type { WeekBlock } from "@/src/core";
+import { cn } from "@/lib/utils";
+import type { DayDeck, WeekBlock, WeekDay } from "@/src/core";
+import { OUTCOME_BG, PracticeDots, PracticeLegend, ResultLegend, type Outcome } from "@/components/result-bar";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const part = (iso: string) => ({ d: Number(iso.slice(8, 10)), m: MONTHS[Number(iso.slice(5, 7)) - 1]! });
+const dayName = (iso: string) => `${WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()]} ${Number(iso.slice(8, 10))}`;
+const month = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1]!;
 
-function range(start: string, end: string): string {
-	const a = part(start);
-	const b = part(end);
-	return a.m === b.m ? `${a.d}–${b.d} ${b.m}` : `${a.d} ${a.m}–${b.d} ${b.m}`;
+/** "This week · Mon 23 – Sun 29 Nov"; across a month end both months are named. */
+export function weekTitle(week: WeekBlock): string {
+	const a = month(week.start);
+	const b = month(week.end);
+	return `This week · ${dayName(week.start)}${a === b ? "" : ` ${a}`} – ${dayName(week.end)} ${b}`;
 }
 
-type Row = [label: string, now: string, last: string];
+const sum = (d: DayDeck, e: DayDeck): DayDeck => ({ done: d.done + e.done, recalled: d.recalled + e.recalled, helped: d.helped + e.helped, missed: d.missed + e.missed, confident_errors: d.confident_errors + e.confident_errors });
 
-/** The Progress lines (design §9), from `learn week --json`; the last column is last week's. */
-export function progressLines(week: WeekBlock, last: WeekBlock | null): { title: string; rows: Row[] } {
+/** One day's cards (problems and concepts together) and LeetCode problems, plus the hover sentence. */
+export function dayTile(day: WeekDay): { cards: DayDeck; empty: boolean; future: boolean; hover: string } {
+	const cards = sum(day.problems, day.concepts);
+	const p = day.practice;
+	const future = day.review_day === null;
+	const parts = [cards.recalled && `${cards.recalled} from memory`, cards.helped && `${cards.helped} with help`, cards.missed && `${cards.missed} missed`].filter(Boolean);
+	const lc = [p.solved && `${p.solved} alone`, p.helped && `${p.helped} with hints`, p.gave_up && `${p.gave_up} gave up`].filter(Boolean);
+	const hover = [cards.done ? `${cards.done} cards (${parts.join(", ")})` : "no cards", p.logged ? `LeetCode ${p.logged} (${lc.join(", ")})` : ""].filter(Boolean).join(" · ");
+	return { cards, empty: cards.done === 0 && p.logged === 0, future, hover: `${dayName(day.date)}: ${hover}` };
+}
+
+export type StatRow = { label: string; why: string; now: string; last: string; alert?: string[] };
+
+const pct = (n: number, of: number) => (of ? ` (${Math.round((n / of) * 100)}%)` : "");
+const lc = (p: { logged: number; solved: number; helped: number; gave_up: number }) => `${p.logged} logged: ${p.solved} alone · ${p.helped} with hints · ${p.gave_up} gave up`;
+const lcShort = (p: { logged: number; solved: number; helped: number; gave_up: number }) => `${p.logged}: ${p.solved} · ${p.helped} · ${p.gave_up}`;
+const elapsedDays = (w: WeekBlock) => w.days.filter((d) => d.date <= w.today).length;
+
+/** The stats rows (design §16.4) from `learn week --json`; `last` is last week's block. */
+export function statRows(week: WeekBlock, last: WeekBlock | null): StatRow[] {
 	const t = week.total;
 	const l = last?.total;
-	const elapsed = week.days.filter((d) => d.review_day !== null).length;
+	const elapsed = elapsedDays(week);
 	const errors = t.confident_errors;
-	const lc = (p: { logged: number; solved: number; helped: number; gave_up: number }) => `${p.logged} logged · ${p.solved} solved · ${p.helped} with hints · ${p.gave_up} gave up`;
-	return {
-		title: `Progress · ${range(week.start, week.end)}`,
-		rows: [
-			["Review days", `${t.review_days} of ${elapsed} so far · plan reached ${t.plan_days}`, l ? `${l.review_days} · ${l.plan_days}` : ""],
-			["Recall", `${t.recall_rate.recalled} of ${t.recall_rate.of} recalled from memory`, l ? `${l.recall_rate.recalled} of ${l.recall_rate.of}` : ""],
-			["Confident errors", errors.length ? `${errors.length}: ${errors.map((e) => e.title).join(", ")}` : "none", ""],
-			["Calibration", `at 80%+ sure: ${t.calibration.right} of ${t.calibration.of} right`, l ? `${l.calibration.right} of ${l.calibration.of}` : ""],
-			["Concepts", `${t.concepts.done} cards · ${t.concept_pace} s each (aim < 150 s)`, ""],
-			["LeetCode", lc(t.practice), l ? `${l.practice.logged} · ${l.practice.solved} · ${l.practice.helped} · ${l.practice.gave_up}` : ""],
-		],
-	};
+	const lastErrors = l?.confident_errors.length;
+	return [
+		{ label: "Days you reviewed", why: "", now: `${t.review_days} of ${elapsed} so far`, last: l && last ? `${l.review_days} of ${elapsedDays(last)}` : "" },
+		{ label: "Days you finished today's set", why: "", now: String(t.plan_days), last: l ? String(l.plan_days) : "" },
+		{ label: "Answered from memory", why: "without the options or a hint", now: `${t.recall_rate.recalled} of ${t.recall_rate.of}${pct(t.recall_rate.recalled, t.recall_rate.of)}`, last: l ? `${l.recall_rate.recalled} of ${l.recall_rate.of}${pct(l.recall_rate.recalled, l.recall_rate.of)}` : "" },
+		{ label: "Right while sure (80%+)", why: "is your confidence trustworthy", now: `${t.calibration.right} of ${t.calibration.of}`, last: l ? `${l.calibration.right} of ${l.calibration.of}` : "" },
+		{
+			label: "Wrong while sure (80%+)",
+			why: "the misses most worth fixing",
+			now: errors.length ? String(errors.length) : "none",
+			last: lastErrors === undefined ? "" : lastErrors ? String(lastErrors) : "none",
+			alert: errors.map((e) => e.title),
+		},
+		{ label: "Time per concept card", why: "", now: `${t.concept_pace} s · aim under 150 s`, last: l && l.concept_pace ? `${l.concept_pace} s` : "" },
+		{ label: "LeetCode", why: "", now: lc(t.practice), last: l ? lcShort(l.practice) : "" },
+	];
 }
 
-/** A panel over home: this week against last, closed with Esc. */
+function Tile({ day, today, max }: { day: WeekDay; today: boolean; max: number }) {
+	const t = dayTile(day);
+	const segs: [Outcome, number][] = [["good", t.cards.recalled], ["help", t.cards.helped], ["miss", t.cards.missed]];
+	const p = day.practice;
+	return (
+		<div title={t.future ? undefined : t.hover} data-testid="day-tile" data-today={today || undefined} className={cn("flex min-w-0 flex-col gap-1.5 rounded-lg border px-1.5 py-2 text-xs", today ? "border-foreground ring-1 ring-foreground" : "border-border", t.future && "opacity-40")}>
+			<span className={cn("flex flex-col @lg:block", today ? "font-medium text-foreground" : "text-muted-foreground")}>{dayName(day.date).split(" ").map((w, i) => <span key={i} className={i ? "@lg:ml-1" : ""}>{w}</span>)}</span>
+			{t.future ? (
+				<span className="h-8" />
+			) : t.empty ? (
+				<span className="h-8 text-muted-foreground">–</span>
+			) : (
+				<>
+					<span className="flex h-3 w-full">
+						<span className="flex h-3 gap-px overflow-hidden rounded-[2px]" style={{ width: `${Math.max(12, (t.cards.done / max) * 100)}%` }}>
+							{segs.map(([o, n]) => n > 0 && <span key={o} className={cn("h-3", OUTCOME_BG[o])} style={{ flexGrow: n }} />)}
+						</span>
+					</span>
+					<span className="tabular-nums text-muted-foreground">{t.cards.done ? <><span className="hidden @lg:inline">cards </span>{t.cards.done}</> : <span className="@lg:hidden">0</span>}</span>
+					{p.logged > 0 && (
+						<span className="flex flex-wrap items-center gap-x-1">
+							<span className="text-muted-foreground">LC</span>
+							<PracticeDots solved={p.solved} helped={p.helped} gave_up={p.gave_up} />
+						</span>
+					)}
+				</>
+			)}
+		</div>
+	);
+}
+
+/** A panel over home: this week day by day, then against last week; closed with Esc. */
 export function ProgressPanel({ week, last, error, onClose }: { week: WeekBlock | null; last: WeekBlock | null; error?: string; onClose: () => void }) {
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -46,31 +104,51 @@ export function ProgressPanel({ week, last, error, onClose }: { week: WeekBlock 
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	}, [onClose]);
-	const lines = week ? progressLines(week, last) : null;
+	const max = week ? Math.max(1, ...week.days.map((d) => sum(d.problems, d.concepts).done)) : 1;
 	return (
 		<div data-testid="progress-panel" className="pointer-events-auto absolute inset-x-0 top-14 z-20 mx-auto w-full max-w-[46rem] px-4">
-			<div className="rounded-2xl border bg-card p-4 font-ui text-sm shadow-lg">
+			<div className="@container rounded-2xl border bg-card p-4 font-ui text-sm shadow-lg">
 				<div className="mb-3 flex items-baseline justify-between gap-3">
-					<span className="font-medium">{lines ? lines.title : "Progress"}</span>
-					<span className="flex items-baseline gap-3 text-xs text-muted-foreground">
-						{lines && last && <span>last week</span>}
-						<button type="button" aria-label="Close" onClick={onClose} className="hover:text-foreground">
-							Esc
-						</button>
-					</span>
+					<span className="font-medium">{week ? weekTitle(week) : "This week"}</span>
+					<button type="button" aria-label="Close" onClick={onClose} className="text-xs text-muted-foreground hover:text-foreground">
+						Esc
+					</button>
 				</div>
-				{error && !lines ? (
+				{error && !week ? (
 					<p className="text-xs text-muted-foreground">Review unavailable: {error}</p>
-				) : lines ? (
-					<dl className="flex flex-col gap-1.5">
-						{lines.rows.map(([label, now, prev]) => (
-							<div key={label} className="grid grid-cols-[8.5rem_1fr_auto] items-baseline gap-x-3">
-								<dt className="text-muted-foreground">{label}</dt>
-								<dd>{now}</dd>
-								<dd className="text-xs text-muted-foreground">{prev}</dd>
-							</div>
-						))}
-					</dl>
+				) : week ? (
+					<>
+						<div className="grid grid-cols-7 gap-1.5">
+							{week.days.map((d) => (
+								<Tile key={d.date} day={d} today={d.date === week.today} max={max} />
+							))}
+						</div>
+						<div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs text-muted-foreground">
+							<ResultLegend />
+							<PracticeLegend />
+						</div>
+						<dl className="mt-4 grid grid-cols-1 gap-y-3 border-t pt-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_7.5rem] @lg:items-baseline @lg:gap-x-3 @lg:gap-y-2.5">
+							<span className="hidden @lg:block" />
+							<span className="hidden text-xs text-muted-foreground @lg:block">this week</span>
+							<span className="hidden text-xs text-muted-foreground @lg:block">{last ? "last week" : ""}</span>
+							{statRows(week, last).map((r) => {
+								const bad = r.alert && r.alert.length > 0;
+								return (
+									<div key={r.label} className="flex flex-col gap-0.5 @lg:col-span-3 @lg:grid @lg:grid-cols-subgrid @lg:items-baseline">
+										<dt>
+											<div>{r.label}</div>
+											{r.why && <div className="text-xs text-muted-foreground">{r.why}</div>}
+										</dt>
+										<dd className={cn("tabular-nums", bad && "text-[var(--res-miss)]")}>
+											{r.now}
+											{bad && <div className="text-xs">{r.alert!.join(", ")}</div>}
+										</dd>
+										{r.last && <dd className="text-xs tabular-nums text-muted-foreground"><span className="@lg:hidden">last week: </span>{r.last}</dd>}
+									</div>
+								);
+							})}
+						</dl>
+					</>
 				) : (
 					<p className="text-xs text-muted-foreground">Loading…</p>
 				)}

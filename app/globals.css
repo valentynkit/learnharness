@@ -598,3 +598,19 @@ body {
 	outline: 1px solid var(--border);
 	border-radius: 0.25rem;
 }
+
+/* Review outcome colours: green from memory / solved alone, amber with help /
+   with hints, red missed / gave up. The app is dark today; the light values
+   keep the bars readable if a light skin ever lands. */
+:root {
+	--res-good: #4fb477;
+	--res-help: #d9a441;
+	--res-miss: #e0645c;
+}
+@media (prefers-color-scheme: light) {
+	:root:not(.dark) {
+		--res-good: #2c8a52;
+		--res-help: #b27a14;
+		--res-miss: #c43d36;
+	}
+}

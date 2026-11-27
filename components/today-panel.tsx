@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { DeckBlock, TodayBlock, WeekBlock } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
+import { outcomes, PracticeDots, practiceSentence, ResultBar, ResultLegend, type Outcome } from "@/components/result-bar";
 
 const SHORT_BELOW = 700;
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Today's numbers and the week's dots from the CLI; `error` is the first stderr line when it failed. */
 export function useTodayData(): { today: TodayBlock | null; week: WeekBlock | null; error: string } {
@@ -46,21 +46,30 @@ function useShortWindow(): boolean {
 	return short;
 }
 
-function Cells({ deck }: { deck: DeckBlock }) {
-	const cells = Math.max(1, Math.min(deck.plan, 15));
-	const filled = deck.plan > 15 ? Math.round((Math.min(deck.done, deck.plan) / deck.plan) * cells) : Math.min(deck.done, cells);
+const NAME = { problems: "Problem cards", concepts: "Concept cards" } as const;
+const SET_HINT = "As many cards as fit in 12 min (problems) / 15 min (concepts) at your usual pace. More are optional.";
+
+/** A deck's bar cells: today's set first (results, then to do), cards past the set after the divider. */
+export function deckCells(d: DeckBlock): { set: Outcome[]; extra: Outcome[] } {
+	const results = outcomes(d);
+	const set = results.slice(0, d.plan);
+	while (set.length < d.plan) set.push("todo");
+	return { set, extra: results.slice(d.plan) };
+}
+
+function deckText(d: DeckBlock): React.ReactNode {
+	if (d.state === "empty") return "nothing due";
+	const extra = Math.max(0, d.done - d.plan);
+	if (d.state === "in_plan") return <>{d.done} of {d.plan} in <span title={SET_HINT}>today's set</span></>;
 	return (
-		<span className="inline-flex items-center gap-px" aria-hidden="true">
-			{Array.from({ length: cells }, (_, i) => (
-				<span key={i} className={cn("h-2 w-1.5 rounded-[1px]", i < filled ? "bg-foreground" : "bg-muted-foreground/25")} />
-			))}
-		</span>
+		<>
+			<span className="text-foreground">✓ {Math.min(d.done, d.plan)} of {d.plan} done</span>
+			{extra > 0 && ` · ${extra} extra`}
+		</>
 	);
 }
 
-const NAME = { problems: "Problems", concepts: "Concepts" } as const;
-
-/** The home's Today panel (design §8): the week's days, today's two decks, one Start. */
+/** The home's Daily review panel (design §16.3): today's two decks as coloured bars, one Start. */
 export function TodayPanel({
 	today,
 	week,
@@ -83,7 +92,7 @@ export function TodayPanel({
 }) {
 	const shortWindow = useShortWindow();
 	const collapsed = short ?? shortWindow;
-	const box = "mb-2 rounded-2xl border bg-card px-3 py-2 font-ui text-xs text-muted-foreground";
+	const box = "@container mb-2 rounded-2xl border bg-card px-4 py-3 font-ui text-xs text-muted-foreground";
 	if (!today) {
 		return error ? (
 			<div data-testid="today-panel" className={box}>
@@ -96,63 +105,81 @@ export function TodayPanel({
 	const states = decks.map((d) => d.state);
 	const anyInPlan = states.includes("in_plan");
 	const allEmpty = states.every((s) => s === "empty");
-	const anyPlanDone = states.includes("plan_done");
 	const minutes = decks.reduce((a, d) => a + d.minutes_left, 0);
 	const cards = decks.reduce((a, d) => a + d.done, 0);
-	const recalled = decks.reduce((a, d) => a + d.recalled, 0);
-	const dots = week?.days.map((d, i) => `${DAYS[i]} ${d.review_day === null ? "·" : d.review_day ? "●" : "○"}`);
+	const left = decks.reduce((a, d) => a + d.left, 0);
+	const spent = Math.round(decks.reduce((a, d) => a + d.secs, 0) / 60);
+	const elapsed = week?.days.filter((d) => d.review_day !== null).length ?? 0;
 	const p = today.practice;
-	const leet = p.logged > 0 ? (p.solved > 0 ? `${p.solved} solved today` : `${p.logged} logged today`) : null;
+	const button = "rounded-sm border border-border bg-background px-3 py-1.5 text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer disabled:cursor-default disabled:opacity-50";
 
-	let action: React.ReactNode = null;
+	let title: React.ReactNode = "Daily review";
+	let right: React.ReactNode = null;
 	let status: React.ReactNode = null;
-	if (allEmpty) status = "Nothing due today";
+	let action: React.ReactNode = null;
+	if (allEmpty) title = <>Daily review <span className="font-normal text-muted-foreground">· nothing due today</span></>;
 	else if (anyInPlan) {
+		right = `~${minutes} min left`;
 		action = (
-			<button type="button" data-testid="start-review" disabled={busy} onClick={onStart} className="rounded-sm border border-border bg-background px-3 py-1.5 text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer disabled:cursor-default disabled:opacity-50">
-				{collapsed ? `Start review · ${decks.map((d) => `${d.done}/${d.plan}`).join(" · ")}` : `Start review · ~${minutes} min`}
+			<button type="button" data-testid="start-review" disabled={busy} onClick={onStart} className={button}>
+				{collapsed ? `Start review · ${decks.map((d) => `${d.done} of ${d.plan}`).join(" · ")}` : "Start review"}
 			</button>
 		);
-	} else if (anyPlanDone) {
-		status = "Plan done ✓";
-		action = (
-			<button type="button" data-testid="more-review" disabled={busy} onClick={onStart} className="text-muted-foreground transition-colors hover:text-foreground cursor-pointer disabled:cursor-default disabled:opacity-50">
-				More
-			</button>
-		);
-	} else status = `Review done · ${cards} cards · ${recalled} recalled`;
+	} else {
+		title = <>Daily review <span className="font-normal text-foreground">✓ done · {cards} cards · {spent} min</span></>;
+		if (left > 0) {
+			status = <span title={SET_HINT}>Today's set done · {left} reviews more</span>;
+			action = (
+				<button type="button" data-testid="more-review" disabled={busy} onClick={onStart} className="text-muted-foreground transition-colors hover:text-foreground cursor-pointer disabled:cursor-default disabled:opacity-50">
+					Review more (optional)
+				</button>
+			);
+		}
+	}
 
 	return (
-		<div data-testid="today-panel" className={cn(box, "flex flex-col gap-1.5")}>
+		<div data-testid="today-panel" className={cn(box, "flex flex-col gap-2")}>
 			<div className="flex items-baseline justify-between gap-3">
-				<span className="flex flex-wrap items-baseline gap-x-3">
-					<span className="font-medium text-foreground">Today</span>
-					{dots && <span>{dots.join(" ")}</span>}
-				</span>
-				<button type="button" data-testid="open-progress" onClick={onProgress} className="hover:text-foreground cursor-pointer">
-					Progress
-				</button>
+				<span className="text-sm font-medium text-foreground">{title}</span>
+				{right && <span className="tabular-nums">{right}</span>}
 			</div>
 			{!collapsed && !allEmpty && (
-				<div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-					{names.map((n) => (
-						<span key={n} className="flex items-center gap-2">
-							<span className="text-foreground">{NAME[n]}</span> <Cells deck={today[n]} />{" "}
-							<span className="tabular-nums">
-								{today[n].done} / {today[n].plan}
-							</span>
-						</span>
-					))}
-					{!conceptsEnabled && <span className="opacity-60">Concepts · /warmup in Claude Code</span>}
+				<div className="flex flex-col gap-1.5">
+					{names.map((n) => {
+						const d = today[n];
+						const c = deckCells(d);
+						return (
+							<div key={n} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+								<span className="w-[6.75rem] shrink-0 text-foreground">{NAME[n]}</span>
+								<ResultBar set={c.set} extra={c.extra} className="order-last basis-full @md:order-none @md:basis-auto @md:flex-1" />
+								<span className="ml-auto tabular-nums">{deckText(d)}</span>
+							</div>
+						);
+					})}
+					{!conceptsEnabled && <span className="opacity-60">Concept cards · /warmup in Claude Code</span>}
+					<ResultLegend todo className="mt-0.5" />
 				</div>
 			)}
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				{status ? <span className="text-foreground">{status}</span> : <span />}
-				{action}
+			{(status || action) && (
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					{status ? <span>{status}</span> : <span />}
+					{action}
+				</div>
+			)}
+			<div className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-2">
+				<span>
+					<span className="text-foreground">This week</span>
+					{week && <span className="ml-3">reviewed on {week.total.review_days} of {elapsed} days</span>}
+				</span>
+				<button type="button" data-testid="open-progress" onClick={onProgress} className="hover:text-foreground cursor-pointer">
+					Week →
+				</button>
 			</div>
-			{leet && (
-				<div>
-					<span className="text-foreground">LeetCode</span> {leet}
+			{p.logged > 0 && (
+				<div title="Problems logged with `learn log` in your LeetCode session today." className="flex flex-wrap items-center gap-x-3">
+					<span className="text-foreground">LeetCode today</span>
+					<PracticeDots solved={p.solved} helped={p.helped} gave_up={p.gave_up} />
+					<span>{practiceSentence(p)}</span>
 				</div>
 			)}
 		</div>
