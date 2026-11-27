@@ -1,4 +1,4 @@
-import type { FlashResultDetails } from "@/src/core";
+import { reviewEndLines, type FlashResultDetails, type ReviewSummary } from "@/src/core";
 
 const GIST_CUT = 90;
 
@@ -20,8 +20,19 @@ export function FlashCardLine({ output }: { output: unknown }) {
 	);
 }
 
-/** The centered line that closes a flash run. */
-export function FlashEndLine({ data }: { data: { items: number; minutes: number } }) {
+/** The centered line that closes a flash run; a Review closes with its day's numbers. */
+export function FlashEndLine({ data }: { data: { items: number; minutes: number; review?: ReviewSummary } }) {
+	if (data.review) {
+		const [first, ...rest] = reviewEndLines(data.review);
+		return (
+			<div data-testid="flash-end-line" className="my-4 text-center font-ui text-xs text-muted-foreground">
+				<div>{first}</div>
+				{rest.map((l) => (
+					<div key={l}>{l}</div>
+				))}
+			</div>
+		);
+	}
 	return (
 		<div data-testid="flash-end-line" className="my-4 text-center font-ui text-xs text-muted-foreground">
 			<div>{data.items} {data.items === 1 ? "item" : "items"}, {data.minutes} min</div>

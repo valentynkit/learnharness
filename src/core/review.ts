@@ -1,0 +1,64 @@
+/** Review pure helpers (design 2026-11-27 §6): hand-off and end lines from the CLI's `today` block. Pure: no IO. */
+
+import type { DeckBlock, Remember, TodayBlock } from "./contracts/review.ts";
+
+/** Minutes for a duration in seconds: whole minutes up, at least 1. */
+export function minutesOf(secs: number): number {
+	return Math.max(1, Math.ceil(secs / 60));
+}
+
+export interface Handoff {
+	/** Problems cards the plan was reached with, and the time they took. */
+	done: number;
+	minutes: number;
+	recalled: number;
+	helped: number;
+	missed: number;
+	/** Concepts: cards in the plan and minutes left, when that deck can start. */
+	concepts: { cards: number; minutes: number } | null;
+	/** `k` offers more problems only while the deck has cards left. */
+	moreProblems: boolean;
+}
+
+/**
+ * The hand-off shows on the card that took Problems out of its plan, never on
+ * a card answered past it (he pressed k for those).
+ */
+export function handoffOf(today: TodayBlock, conceptsEnabled: boolean): Handoff | null {
+	const p = today.problems;
+	if (p.state === "in_plan" || p.state === "empty" || p.done > p.plan) return null;
+	const c = today.concepts;
+	return {
+		done: p.done,
+		minutes: minutesOf(p.secs),
+		recalled: p.recalled,
+		helped: p.helped,
+		missed: p.missed,
+		concepts: conceptsEnabled && c.state === "in_plan" ? { cards: c.plan, minutes: c.minutes_left } : null,
+		moreProblems: p.left > 0,
+	};
+}
+
+/** What the end marker keeps of the day's numbers. */
+export interface ReviewSummary {
+	problems: { done: number; recalled: number };
+	concepts: { done: number; recalled: number };
+	secs: number;
+	remember: Remember | null;
+}
+
+export function summaryOf(today: TodayBlock): ReviewSummary {
+	const pick = (d: DeckBlock) => ({ done: d.done, recalled: d.recalled });
+	return { problems: pick(today.problems), concepts: pick(today.concepts), secs: today.problems.secs + today.concepts.secs, remember: today.remember };
+}
+
+/** The end of Review: one line per deck worked, at most one `Remember:` line. */
+export function reviewEndLines(s: ReviewSummary): string[] {
+	const parts = ["Review done"];
+	if (s.problems.done > 0) parts.push(`Problems ${s.problems.done} · ${s.problems.recalled} recalled`);
+	if (s.concepts.done > 0) parts.push(`Concepts ${s.concepts.done} · ${s.concepts.recalled} recalled`);
+	parts.push(`${minutesOf(s.secs)} min`);
+	const lines = [parts.join(" · ")];
+	if (s.remember) lines.push(`Remember: ${s.remember.title} · you said ${s.remember.conf} · ${s.remember.key}`);
+	return lines;
+}

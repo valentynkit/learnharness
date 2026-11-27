@@ -12,6 +12,7 @@ const { setFlashJudgeEngine, judgeFlashRecall } = await import("../src/server/fl
 const { beginTurn, endTurn } = await import("../src/server/turn-liveness.ts");
 const { newMessageId, newFlashPose, newFlashResult, pendingFlashOf } = await import("../src/core/index.ts");
 
+const TODAY = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8").replace(/\n/g, " ");
 const argvLog = path.join(root, "argv.log");
 const cmd = path.join(root, "fake-learn");
 const ITEM = {
@@ -29,6 +30,7 @@ function fake(overrides: Record<string, string> = {}, opts: { slow?: string[]; r
 		answer: JSON.stringify(ANSWER),
 		flag: '{"ok": true}',
 		code: '{"crate":"stack/x","path":"/p/lib.rs","source":"fn x() {}","truncated":false}',
+		"--json": TODAY,
 		...overrides,
 	};
 	const cases = Object.entries(out)
@@ -368,5 +370,51 @@ describe("/api/flash", () => {
 		const verdict = await judgeFlashRecall({ gist: "g", phrasing: "p", keys: ["k"], why: "w", accept: [], distractors: [] }, "x", 50);
 		assert.equal(verdict, null);
 		assert.ok(Date.now() - t0 < 1000);
+	});
+});
+
+describe("/api/flash in a Review chat", () => {
+	const reviewChat = (messages: unknown[] = []) => {
+		const c = chatStore.createChat("Review", "practice", "review");
+		if (messages.length) chatStore.saveMessages(c.id, messages as never);
+		return c.id;
+	};
+
+	it("answer returns the day's block and keeps it out of the saved result", async () => {
+		const today = JSON.parse(TODAY);
+		fake({ answer: JSON.stringify({ ...ANSWER, today }) });
+		const id = reviewChat();
+		await post({ chatId: id, action: "next" });
+		const body = await (await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 })).json() as { answer: Record<string, unknown>; today: unknown };
+		assert.deepEqual(body.today, today);
+		assert.deepEqual(body.answer, ANSWER);
+		assert.deepEqual((msgs(id).at(-1)!.details as { answer: unknown }).answer, ANSWER);
+	});
+
+	it("end carries the day's numbers on the marker", async () => {
+		fake();
+		const id = reviewChat();
+		await post({ chatId: id, action: "next" });
+		await post({ chatId: id, action: "end" });
+		const marker = msgs(id).at(-1)!;
+		assert.equal(marker.customType, "flash-end");
+		assert.deepEqual(marker.details!.review, { problems: { done: 10, recalled: 6 }, concepts: { done: 0, recalled: 0 }, secs: 610, remember: null });
+		assert.deepEqual(argv().at(-1), "today --json");
+	});
+
+	it("a failing today leaves the plain marker", async () => {
+		fake({}, { refuse: { "--json": "learn: no store" } });
+		const id = reviewChat();
+		await post({ chatId: id, action: "next" });
+		await post({ chatId: id, action: "end" });
+		assert.equal(msgs(id).at(-1)!.details!.review, undefined);
+	});
+
+	it("a plain practice chat never calls today", async () => {
+		fake();
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		await post({ chatId: id, action: "end" });
+		assert.equal(argv().some((l) => l.startsWith("today")), false);
 	});
 });

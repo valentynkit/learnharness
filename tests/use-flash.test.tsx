@@ -2,9 +2,12 @@ import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createRoot } from "react-dom/client";
 import { parseHTML } from "linkedom";
 import { useFlash } from "../components/use-flash.ts";
+import { ReviewProgress } from "../components/review-progress.tsx";
 import { FlashCardLine, FlashPoseRow, isFlashOnly } from "../components/flash-card-line.tsx";
 import { newFlashPose, newFlashResult, type FlashItem } from "../src/core/flash.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
@@ -20,28 +23,41 @@ const result = (over: { conf?: number; correct?: boolean } = {}) =>
 	newFlashResult(callId, { item: ITEM, answer: { ...ANSWER, correct: over.correct ?? false }, picks: [2], dontKnow: false, conf: over.conf ?? 100, secs: 3 }) as unknown as LhMessage;
 
 type Flash = ReturnType<typeof useFlash>;
-function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boolean }) {
+const TODAY = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8"));
+
+function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boolean; review?: boolean; chatDate?: string }) {
 	const sent: unknown[] = [];
 	const posts: Record<string, unknown>[] = [];
 	let status = 200;
 	let okBody: unknown = {};
 	let gate: Promise<void> | null = null;
 	let sendResult: unknown = undefined;
-	(globalThis as Record<string, unknown>).fetch = async (_u: string, init: { body: string }) => {
+	const todayFetches: string[] = [];
+	let todayBody: { status: number; json: unknown } = { status: 200, json: TODAY };
+	(globalThis as Record<string, unknown>).fetch = async (u: string, init: { body: string }) => {
+		if (String(u).startsWith("/api/today")) {
+			todayFetches.push(String(u));
+			return new Response(JSON.stringify(todayBody.json), { status: todayBody.status });
+		}
 		posts.push(JSON.parse(init.body));
 		if (gate) await gate;
 		return new Response(JSON.stringify(status === 200 ? okBody : { error: "finish or dismiss the problem first" }), { status });
 	};
 	let api!: Flash;
 	const Probe = (p: { messages: LhMessage[]; busy?: boolean }) => {
-		api = useFlash({ chatId: "c1", practice: opts.practice ?? true, nativeMessages: p.messages, send: (i) => { sent.push(i); return sendResult; }, busy: p.busy });
-		return <p data-testid="notice">{api.notice}</p>;
+		api = useFlash({ chatId: "c1", practice: opts.practice ?? true, nativeMessages: p.messages, send: (i) => { sent.push(i); return sendResult; }, busy: p.busy, review: opts.review });
+		return (
+			<>
+				<p data-testid="notice">{api.notice}</p>
+				{opts.review && <ReviewProgress today={api.today} error={api.todayError} chatDate={opts.chatDate} conceptsEnabled compact={false} />}
+			</>
+		);
 	};
 	const host = document.createElement("div");
 	document.body.append(host);
 	const root = createRoot(host);
 	return {
-		sent, posts, host, setStatus: (s: number) => { status = s; },
+		sent, posts, host, todayFetches, setToday: (status: number, json: unknown) => { todayBody = { status, json }; }, setStatus: (s: number) => { status = s; },
 		setOkBody: (b: unknown) => { okBody = b; },
 		holdFetch: () => { let open!: () => void; gate = new Promise<void>((r) => { open = r; }); return () => { gate = null; open(); }; },
 		setSendResult: (r: unknown) => { sendResult = r; },
@@ -205,4 +221,85 @@ test("the end line is two lines, singular for one item", async () => {
 		await act(async () => root.render(<FlashEndLine data={{ items: 3, minutes: 1 }} />));
 		assert.equal(host.querySelector("[data-testid='flash-end-line'] > *")!.textContent, "3 items, 1 min");
 	} finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+test("a Review chat loads today on mount and again when the record moves; the line stays through an explain turn", async () => {
+	const h = harness({ messages: [pose], review: true, chatDate: "2026-11-27" });
+	await h.render([pose]);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.equal(h.todayFetches.length, 1);
+		assert.match(h.host.textContent!, /Problems.*10 \/ 15 · ~5 min left/);
+		const marker = { id: "m1", role: "custom", customType: "flash-context", content: "x", display: false, details: { ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
+		await h.render([pose, result({ conf: 50 }), marker]);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.equal(h.api.revealed, null);
+		assert.match(h.host.textContent!, /Problems.*10 \/ 15/);
+		assert.ok(h.todayFetches.length >= 2);
+	} finally { await h.done(); }
+});
+
+test("a plain practice chat never asks for today", async () => {
+	const h = harness({ messages: [pose] });
+	await h.render([pose]);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.deepEqual(h.todayFetches, []);
+	} finally { await h.done(); }
+});
+
+test("a CLI failure shows Review unavailable with the first stderr line", async () => {
+	const h = harness({ messages: [pose], review: true });
+	h.setToday(503, { error: "learn: no store" });
+	await h.render([pose]);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.match(h.host.textContent!, /Review unavailable: learn: no store/);
+	} finally { await h.done(); }
+});
+
+test("a later fetch after midnight shows new day", async () => {
+	const h = harness({ messages: [pose], review: true, chatDate: "2026-11-26" });
+	await h.render([pose]);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.match(h.host.textContent!, /new day · Start review for today/);
+	} finally { await h.done(); }
+});
+
+test("setToday replaces the block with the one an answer returned", async () => {
+	const h = harness({ messages: [pose], review: true });
+	await h.render([pose]);
+	try {
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		await act(async () => { h.api.setToday({ ...TODAY, problems: { ...TODAY.problems, done: 11 } }); });
+		assert.match(h.host.textContent!, /11 \/ 15/);
+	} finally { await h.done(); }
+});
+
+test("Enter while a turn runs queues next, shows it, and sends it when the turn ends", async () => {
+	const marker = { id: "m1", role: "custom", customType: "flash-context", content: "x", display: false, details: { ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
+	const g = harness({ messages: [pose, result({ conf: 50 }), marker] });
+	await g.render([pose, result({ conf: 50 }), marker], true);
+	try {
+		assert.equal(g.api.deckOpen, true);
+		await act(async () => { g.api.requestNext(); });
+		assert.equal(g.api.queued, true);
+		assert.deepEqual(g.posts, []);
+		await g.render([pose, result({ conf: 50 }), marker], false);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.deepEqual(g.posts, [{ chatId: "c1", action: "next" }]);
+		assert.equal(g.api.queued, false);
+	} finally { await g.done(); }
+});
+
+test("Enter with no turn running goes straight to next", async () => {
+	const marker = { id: "m1", role: "custom", customType: "flash-context", content: "x", display: false, details: { ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
+	const g = harness({ messages: [pose, result({ conf: 50 }), marker] });
+	await g.render([pose, result({ conf: 50 }), marker], false);
+	try {
+		await act(async () => { g.api.requestNext(); });
+		assert.deepEqual(g.posts, [{ chatId: "c1", action: "next" }]);
+		assert.equal(g.api.queued, false);
+	} finally { await g.done(); }
 });

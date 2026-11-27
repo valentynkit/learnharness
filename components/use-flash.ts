@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flashDeckOpen, pendingFlashOf, revealedFlashOf } from "@/src/core";
-import type { ChatInput } from "@/src/core";
+import type { ChatInput, TodayBlock } from "@/src/core";
 
 type NativeMessages = Parameters<typeof pendingFlashOf>[0];
 
@@ -21,8 +21,8 @@ async function call(body: Record<string, unknown>): Promise<string | null> {
 }
 
 /** The flash deck's seams in a practice chat: dock state, next/end, the `flash` text intercept. */
-export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown; busy?: boolean }) {
-	const { chatId, practice, nativeMessages, send, busy = false } = opts;
+export function useFlash(opts: { chatId: string; practice: boolean; nativeMessages: NativeMessages; send: (input: ChatInput) => unknown; busy?: boolean; review?: boolean }) {
+	const { chatId, practice, nativeMessages, send, busy = false, review = false } = opts;
 	const pending = practice ? pendingFlashOf(nativeMessages) : null;
 	const revealed = practice ? revealedFlashOf(nativeMessages) : null;
 	const deckOpen = practice && flashDeckOpen(nativeMessages);
@@ -30,6 +30,27 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	// The last message changing means the record moved on; an old notice no longer applies.
 	const recordKey = `${nativeMessages.length}:${(nativeMessages[nativeMessages.length - 1] as { id?: string } | undefined)?.id ?? ""}`;
 	useEffect(() => setNotice(""), [recordKey]);
+
+	// A Review chat shows the CLI's numbers: loaded on mount and when the record moves, replaced by each answer's block.
+	const [today, setToday] = useState<TodayBlock | null>(null);
+	const [todayError, setTodayError] = useState("");
+	useEffect(() => {
+		if (!review) return;
+		let live = true;
+		fetch("/api/today", { cache: "no-store" })
+			.then(async (res) => ({ ok: res.ok, json: (await res.json().catch(() => ({}))) as TodayBlock & { error?: string } }))
+			.then(({ ok, json }) => {
+				if (!live) return;
+				if (ok) {
+					setToday(json);
+					setTodayError("");
+				} else setTodayError(json.error ?? "the learn CLI failed");
+			})
+			.catch(() => live && setTodayError("the learn CLI failed"));
+		return () => {
+			live = false;
+		};
+	}, [review, recordKey]);
 
 	const inflight = useRef(false);
 	// Releasing re-renders so an effect that was told to wait can run again.
@@ -76,6 +97,16 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 			.finally(release);
 	}, [revealedId, miss, release, released]);
 
+	// Enter while an agent turn runs waits for the reply, then asks for the next card.
+	const [queued, setQueued] = useState(false);
+	useEffect(() => {
+		if (!queued) return;
+		if (!deckOpen) return setQueued(false);
+		if (busy || pending || revealed || inflight.current) return;
+		setQueued(false);
+		void act("next");
+	}, [queued, busy, deckOpen, pending, revealed, act, released]);
+
 	/** True when the text was the `flash` command (handled here). */
 	const intercept = useCallback(
 		(text: string) => {
@@ -92,6 +123,12 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		deckOpen,
 		owns: !!pending || !!revealed,
 		notice,
+		today,
+		todayError,
+		setToday,
+		queued,
+		/** Enter on an open deck: next now, or after the running turn's reply. */
+		requestNext: () => (busy ? setQueued(true) : void act("next")),
 		next: () => act("next"),
 		end: () => act("end"),
 		ask: (ask: "explain" | "similar" | "code") => {
