@@ -106,7 +106,27 @@ While a select question is expanded and active:
 Text-only questions have no answer-row machine; their answer field uses the
 submission conventions above.
 
-## Chains view
+## Review dock
+
+The daily Review (home **Start review**: problem cards, then concept cards) runs
+in one dock. Keys act only when focus is not in a typing field, except where
+noted.
+
+- **Enter** submits the answer, then goes to the next card; on the hand-off
+  line it starts the concept cards. Pressed while an agent reply is running, it
+  waits for the reply (`next after reply`).
+- **e / s / c** (problem cards): explain, a similar problem, his code for it.
+- **b** flags a bad problem card, or a concept grade he disagrees with (read at
+  `/weekly`).
+- **r** (concept cards) retries a grade that came back `grader unavailable`,
+  once.
+- **Alt+H** (concept cards, inside the answer box) shows the one hint for the
+  card.
+- **k** reviews more once today's set is done.
+- **q** stops the review for now; Start review resumes where it stopped.
+- **Esc** leaves the answer box or stops dictation; it never ends the review.
+- **Mod+Shift+R** opens today's Review chat.
+
 
 - **Mod+F** focuses the chains search while the view is open, rather than the
   graph search underneath it. **↓** from that field enters the first result;

@@ -42,7 +42,7 @@ describe("Daily review panel", () => {
 
 	it("Concepts not shipped: the row points at /warmup and the minutes are problem cards only", () => {
 		const out = text(render({ conceptsEnabled: false }));
-		assert.match(out, /Concept cards · \/warmup in Claude Code/);
+		assert.match(out, /Concept cards · off/);
 		assert.match(out, /~5 min left/);
 	});
 

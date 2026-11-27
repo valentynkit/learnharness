@@ -9,7 +9,7 @@ export const CONCEPTS_ENABLED = true;
 
 const COMPACT_BELOW = 560;
 const MAX_CELLS = 24;
-const WARMUP = "Concept cards · off";
+const CONCEPTS_OFF = "Concept cards · off";
 
 type DeckName = "problems" | "concepts";
 
@@ -109,7 +109,7 @@ export function ReviewProgress({
 				<span>· {tail}</span>{" "}
 			</span>
 			<span className="shrink-0 opacity-60">
-				{otherOff ? WARMUP : `${NAME[other]} ${today[other].done} of ${today[other].plan}`}
+				{otherOff ? CONCEPTS_OFF : `${NAME[other]} ${today[other].done} of ${today[other].plan}`}
 			</span>
 		</div>
 	);
@@ -134,7 +134,7 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 							<span className="text-foreground">Concept cards next</span> {h.concepts.cards} in today's set · ~{h.concepts.minutes} min
 						</>
 					) : (
-						WARMUP
+						CONCEPTS_OFF
 					)}
 				</span>
 				<span>

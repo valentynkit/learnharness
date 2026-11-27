@@ -156,7 +156,7 @@ export function TodayPanel({
 							</div>
 						);
 					})}
-					{!conceptsEnabled && <span className="opacity-60">Concept cards · /warmup in Claude Code</span>}
+					{!conceptsEnabled && <span className="opacity-60">Concept cards · off</span>}
 					<ResultLegend todo className="mt-0.5" />
 				</div>
 			)}
