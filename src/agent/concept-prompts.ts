@@ -6,6 +6,8 @@ import type { PiEngine } from "./models.ts";
  *  review event's grader string, so a prompt change is visible in the history. */
 export const WRITE_PROMPT_VERSION = "p1";
 export const GRADE_PROMPT_VERSION = "g2";
+/** Grades per answer; the majority decides (single grades flip on about one answer in six). */
+export const GRADE_VOTES = 3;
 export const CONCEPT_TIMEOUT_MS = 20_000;
 
 export type Cue = "near" | "varied" | "transfer";
@@ -203,4 +205,21 @@ export async function targetFor(engine: PiEngine, probe: string, key: string, ti
 export async function gradeAnswer(engine: PiEngine, input: GradeInput, timeoutMs = CONCEPT_TIMEOUT_MS): Promise<Grade | null> {
 	const text = await callText(engine, GRADE_SYSTEM_PROMPT, gradeMessage(input), timeoutMs, "concept-grade");
 	return text ? parseGrade(text) : null;
+}
+
+const STRICTNESS: Record<Outcome, number> = { wrong: 0, solved_with_hints: 1, solved: 2 };
+
+/** The majority of the votes that came back; a three-way split is the middle grade, a two-vote tie the stricter. Null under two votes. */
+export function majorityGrade(votes: (Grade | null)[]): Grade | null {
+	const got = votes.filter((v): v is Grade => v !== null);
+	if (got.length < 2) return null;
+	for (const v of got) if (got.filter((o) => o.outcome === v.outcome).length * 2 > got.length) return v;
+	const sorted = [...got].sort((a, b) => STRICTNESS[a.outcome] - STRICTNESS[b.outcome]);
+	return got.length === 3 ? sorted[1]! : sorted[0]!;
+}
+
+/** GRADE_VOTES grades in parallel, reduced by majorityGrade. */
+export async function gradeAnswerVoted(engine: PiEngine, input: GradeInput, timeoutMs = CONCEPT_TIMEOUT_MS): Promise<Grade | null> {
+	const votes = await Promise.all(Array.from({ length: GRADE_VOTES }, () => gradeAnswer(engine, input, timeoutMs)));
+	return majorityGrade(votes);
 }
