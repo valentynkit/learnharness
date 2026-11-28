@@ -1,26 +1,17 @@
 /**
- * The Concepts deck behind /api/concepts (Review design 2026-11-27 §7). The
- * learn CLI owns the cards and the schedule; this module writes each probe,
- * grades each answer with two separate Sonnet calls, and appends poses and
- * results to the chat record without waking the teacher agent.
+ * The Concepts deck behind /api/concepts (concept cards v2, spec 2026-11-28).
+ * The learn CLI owns the cards, the stored items and the schedule; this module
+ * poses the chosen item, grades each answer (a script for exact answers, one
+ * Sonnet call for the rest) and appends poses and results to the chat record
+ * without waking the teacher agent.
  *
- * The key, the target, the asked value and the hint stay in server memory
- * under the pose id; none of them is in the pose message or any response
- * before the answer.
+ * The key, the model answer, the required points, the exact value, the hint
+ * and why_not stay in server memory under the pose id; none of them is in the
+ * pose message or any response before the answer.
  */
-import { createHash, randomBytes } from "node:crypto";
-import {
-	CONCEPT_TIMEOUT_MS,
-	GRADE_PROMPT_VERSION,
-	WRITE_PROMPT_VERSION,
-	gradeAnswerVoted,
-	GRADE_VOTES,
-	targetFor,
-	writeProbe,
-	type Grade,
-	type GradeInput,
-	type Probe,
-} from "../agent/concept-prompts.ts";
+import { randomBytes, randomInt } from "node:crypto";
+import { GRADE_ITEM_PROMPT_VERSION, gradeItem, outcomeOf, scriptExact, type Item, type PointGrade } from "../agent/concept-items.ts";
+import { CONCEPT_TIMEOUT_MS } from "../agent/concept-prompts.ts";
 import { FLASH_JUDGE_MODEL } from "../agent/flash-judge.ts";
 import { piEngineForSpec, type PiEngine } from "../agent/models.ts";
 import {
@@ -55,14 +46,16 @@ import { conceptNoteInput, scheduleNote } from "./review-notes.ts";
 import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 
-/** Who graded: the write and grade prompt versions, so a prompt change shows in the history. */
-export const CONCEPT_GRADER = `app:sonnet:${WRITE_PROMPT_VERSION}${GRADE_PROMPT_VERSION}v${GRADE_VOTES}`;
+/** Who graded: the grade prompt version, so a prompt change shows in the history. */
+export const CONCEPT_GRADER = `app:sonnet:${GRADE_ITEM_PROMPT_VERSION}`;
+const SCRIPT_GRADER = "app:script";
 const SURRENDER_GRADER = "app:surrender";
-/** Cards tried in one `next` before the deck pauses (each failed probe joins the skip list). */
-const MAX_PROBE_TRIES = 3;
+/** Cards without stored items skipped in one `next` before the deck gives up. */
+const MAX_SKIPS = 50;
 const MAX_ANSWER = 8000;
 const MAX_NOTE = 300;
 const CALL_ID = /^call_concept_[0-9a-f]{8}$/;
+const FLAG_REASONS = ["unclear", "key-wrong", "misjudged", "missed"];
 
 // ─── Seams ────────────────────────────────────────────────────────────────────
 
@@ -109,9 +102,10 @@ interface Held {
 	id: string;
 	title: string;
 	key: string;
-	target: string;
-	value: string | null;
-	hint: string | null;
+	why: string;
+	traps: string[];
+	hisWords: string | null;
+	item: Item;
 }
 const held = new Map<string, Held>();
 const HELD_MAX = 100;
@@ -133,67 +127,77 @@ interface CardItem {
 	key: string;
 	cue: string;
 	mode: string;
+	/** Null for a v1 concept with no stored items. */
+	item: Item | null;
 }
 
-const sha = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
-const cacheKey = (c: CardItem) => `${c.id}|${c.cue}|${c.mode}|${sha(c.key)}`;
-const probes = new Map<string, Promise<Probe | null>>();
-const PROBES_MAX = 8;
-const inflight = new Set<Promise<unknown>>();
-
-/** Test seam: resolves when every background prefetch has settled. */
-export async function conceptPrefetchIdle(): Promise<void> {
-	while (inflight.size) await Promise.allSettled([...inflight]);
-}
-/** Test seam: forgets held cards, skip lists and cached probes (a server restart). */
+/** Test seam: forgets held cards (a server restart) and, with "all", skip lists. */
 export function resetConceptState(what: "restart" | "all" = "all"): void {
 	held.clear();
-	if (what === "all") {
-		skipped.clear();
-		probes.clear();
+	if (what === "all") skipped.clear();
+}
+
+/** The concept record plus the item, read from the CLI. */
+async function readHeld(id: string, item: Item | string): Promise<Held | null> {
+	const c = await runLearn(["concept", id, "--json"]);
+	if (!c.ok) return null;
+	let it = item;
+	if (typeof it === "string") {
+		const r = await runLearn(["concept-item", it, "--json"]);
+		if (!r.ok) return null;
+		it = r.json as Item;
 	}
+	const j = c.json as { title: string; key: string; why?: string; traps?: unknown; his_words?: string | null };
+	return {
+		id,
+		title: j.title,
+		key: j.key,
+		why: j.why ?? "",
+		traps: Array.isArray(j.traps) ? j.traps.filter((t): t is string => typeof t === "string") : [],
+		hisWords: j.his_words ?? null,
+		item: it,
+	};
 }
 
-async function priorProbes(id: string): Promise<string[]> {
-	const r = await runLearn(["concept", id, "--json", "--probes"]);
-	const list = r.ok ? (r.json as { probes?: unknown }).probes : null;
-	return Array.isArray(list) ? list.filter((p): p is string => typeof p === "string") : [];
+/** What grading and hints need that the record must not hold: from memory, or re-read after a restart. */
+async function heldFor(toolCallId: string, pose: ConceptPose): Promise<Held | null> {
+	const h = held.get(toolCallId);
+	if (h) return h;
+	if (!pose.iid) return null;
+	const rebuilt = await readHeld(pose.id, pose.iid);
+	if (rebuilt) hold(toolCallId, rebuilt);
+	return rebuilt;
 }
 
-function writeFor(card: CardItem): Promise<Probe | null> {
-	return (async () => {
-		const prior = await priorProbes(card.id);
-		return bounded((e) => writeProbe(e, { title: card.title, key: card.key, cue: card.cue as never, mode: card.mode as never, prior }, timeoutMs), timeoutMs * 2 + 500);
-	})();
-}
-
-/** The cached probe when `next` landed on the prefetched card, else a fresh write. */
-async function probeFor(card: CardItem): Promise<Probe | null> {
-	const k = cacheKey(card);
-	const cached = probes.get(k);
-	if (cached) {
-		probes.delete(k);
-		const hit = await cached;
-		if (hit) return hit;
+function shuffled(xs: string[]): string[] {
+	const a = [...xs];
+	for (let i = a.length - 1; i > 0; i--) {
+		const j = randomInt(i + 1);
+		[a[i], a[j]] = [a[j]!, a[i]!];
 	}
-	return writeFor(card);
+	return a;
 }
 
-/** After a pose is out: write the probe of the card that would come next, so it is waiting. */
-function prefetch(chatId: string, posedId: string): void {
-	const work = (async () => {
-		const exclude = [posedId, ...skipList(chatId)];
-		const r = await runLearn(["next", ...exclude.flatMap((id) => ["--exclude", id])]);
-		if (!r.ok || (r.json as { done?: boolean }).done) return;
-		const card = r.json as CardItem;
-		const written = writeFor(card);
-		probes.set(cacheKey(card), written);
-		await written;
-		while (probes.size > PROBES_MAX) probes.delete(probes.keys().next().value as string);
-	})().catch(() => undefined);
-	inflight.add(work);
-	void work.finally(() => inflight.delete(work));
+/** The browser's view of an item: the question and what it asks for, never what answers it. */
+function poseOf(card: CardItem, item: Item): ConceptPose {
+	return {
+		id: card.id,
+		cue: card.cue,
+		mode: card.mode,
+		probe: item.ask,
+		hintAvailable: !!item.hint,
+		iid: item.iid,
+		format: item.format,
+		...(item.setup ? { setup: item.setup } : {}),
+		...(item.code ? { code: item.code } : {}),
+		...(item.lang ? { lang: item.lang } : {}),
+		give: item.give,
+		...(item.options?.length ? (item.format === "pick" ? { options: shuffled(item.options) } : { hasOptions: true }) : {}),
+	};
 }
+
+/** Whether he used a hint or looked at options he was not given from the start. */
+const helped = (p: ConceptPose): boolean => !!p.hint || (!!p.options && p.format !== "pick");
 
 // ─── Record helpers ──────────────────────────────────────────────────────────
 
@@ -240,21 +244,6 @@ async function todayBlock(): Promise<TodayBlock | undefined> {
 
 // ─── Grading ─────────────────────────────────────────────────────────────────
 
-/** What grading needs that the record must not hold: from memory, or re-read after a restart. */
-async function contextFor(toolCallId: string, d: ConceptResultDetails): Promise<Held | null> {
-	const h = held.get(toolCallId);
-	if (h) return h;
-	const c = await runLearn(["concept", d.pose.id, "--json"]);
-	if (!c.ok) return null;
-	const { key, title } = c.json as { key: string; title: string };
-	// A surrender makes no model call: the whole key stands in for the target.
-	const t = d.surrendered ? { target: key, value: null } : await bounded((e) => targetFor(e, d.pose.probe, key, timeoutMs), timeoutMs + 500);
-	if (!t) return null;
-	const rebuilt: Held = { id: d.pose.id, title, key, target: t.target, value: t.value, hint: null };
-	hold(toolCallId, rebuilt);
-	return rebuilt;
-}
-
 type GradeRun = { ok: true; graded: ConceptGraded; today?: TodayBlock } | { ok: false; error?: string };
 
 /** Grades the stored answer and writes the review; any failure counts against the card. */
@@ -265,34 +254,66 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 		patchResult(chatId, toolCallId, (cur) => ({ ...cur, failures: cur.failures + 1 }));
 		return { ok: false, ...(error ? { error } : {}) };
 	};
-	const ctx = await contextFor(toolCallId, d);
+	const ctx = await heldFor(toolCallId, d.pose);
 	if (!ctx) return fail();
+	const { item } = ctx;
 	let outcome: ConceptOutcome;
 	let miss: string | null = null;
 	let feedback = "";
 	let latency = 0;
-	if (d.surrendered) outcome = "surrendered";
-	else {
-		const input: GradeInput = { probe: d.pose.probe, target: ctx.target, value: ctx.value, key: ctx.key, answer: d.answer };
-		const t0 = Date.now();
-		const g: Grade | null = await bounded((e) => gradeAnswerVoted(e, input, timeoutMs), timeoutMs + 500);
-		latency = Date.now() - t0;
-		if (!g) return fail();
-		({ outcome, miss, feedback } = g);
+	let grader = CONCEPT_GRADER;
+	let points: PointGrade[] = [];
+	if (d.surrendered) {
+		outcome = "surrendered";
+		grader = SURRENDER_GRADER;
+	} else {
+		const scripted = item.format === "pick" || item.format === "predict";
+		const exactOk = scripted ? scriptExact(item, d.answer) : null;
+		let trap: string | null = null;
+		if (item.format === "pick" || (item.format === "predict" && item.required.length <= 1)) {
+			points = item.required.map((point) => ({ point, hit: !!exactOk, note: "" }));
+			grader = SCRIPT_GRADER;
+		} else {
+			const t0 = Date.now();
+			const g = await bounded((e) => gradeItem(e, { item, key: ctx.key, traps: ctx.traps, answer: d.answer }, timeoutMs), timeoutMs + 500);
+			latency = Date.now() - t0;
+			if (!g) return fail();
+			points = g.points;
+			trap = g.trap;
+			feedback = g.feedback;
+			// The script decides the exact value, the model only the reason.
+			if (item.format === "predict" && points[0]) points[0] = { ...points[0], hit: !!exactOk };
+		}
+		const result = outcomeOf(item, points, trap, exactOk);
+		outcome = result;
+		if (result !== "solved") miss = points.find((p) => !p.hit)?.point ?? trap;
 	}
 	const args = [
 		"grade", d.pose.id, "--json", "--outcome", outcome, "--hints", String(d.hints), "--conf", String(d.conf), "--secs", String(d.secs),
-		"--cue", d.pose.cue, "--mode", d.pose.mode, `--probe=${d.pose.probe}`, `--target=${ctx.target}`, `--latency-ms=${latency}`,
-		"--grader", d.surrendered ? SURRENDER_GRADER : CONCEPT_GRADER,
+		"--cue", d.pose.cue, "--mode", d.pose.mode, `--probe=${d.pose.probe}`, `--latency-ms=${latency}`,
+		"--grader", grader, "--iid", item.iid, "--format", item.format,
 	]; // fmt: skip
 	// `=` forms: his words may start with a dash.
 	if (miss) args.push(`--miss=${miss}`);
 	if (d.answer) args.push(`--answer=${d.answer}`);
 	if (feedback) args.push(`--feedback=${feedback}`);
+	if (points.length) args.push("--points", JSON.stringify(points));
 	const r = await runLearn(args);
 	if (!r.ok) return fail(r.error);
 	const { rating, today, next } = r.json as { rating: number; today?: TodayBlock; next?: string };
-	const graded: ConceptGraded = { outcome, rating, feedback, miss, target: ctx.target, key: ctx.key, title: ctx.title, ...(typeof next === "string" ? { next } : {}) };
+	const graded: ConceptGraded = {
+		outcome,
+		rating,
+		feedback,
+		miss,
+		key: ctx.key,
+		title: ctx.title,
+		...(points.length ? { points } : {}),
+		modelAnswer: item.answer,
+		why: ctx.why,
+		hisWords: ctx.hisWords,
+		...(typeof next === "string" ? { next } : {}),
+	};
 	const patched = patchResult(chatId, toolCallId, (cur) => ({ ...cur, graded }));
 	const noteInput = patched ? conceptNoteInput(patched) : null;
 	if (noteInput) void scheduleNote({ chatId, toolCallId, toolName: CONCEPT_TOOL, ref: { id: d.pose.id }, input: noteInput });
@@ -335,6 +356,18 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		const paused = await pauseIfDue();
 		return Response.json({ graded: false, failed: true, paused, ...(error ? { error } : {}) });
 	};
+	/** Grades every saved answer without a grade, oldest first; a v1 answer has no item to grade against and is closed. */
+	const settleUngraded = async (list: LhMessage[]): Promise<Response | null> => {
+		for (const u of ungradedConceptsOf(list)) {
+			if (!u.details.pose.iid) {
+				patchResult(chatId, u.toolCallId, (cur) => ({ ...cur, ended: true }));
+				continue;
+			}
+			const g = await gradeStored(chatId, u.toolCallId);
+			if (!g.ok) return failedResponse(g.error);
+		}
+		return null;
+	};
 	const gradeResponse = async (toolCallId: string): Promise<Response> => {
 		const r = await gradeStored(chatId, toolCallId);
 		return r.ok ? Response.json({ graded: true, ...(r.today ? { today: r.today } : {}) }) : failedResponse(r.error);
@@ -345,18 +378,16 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		if (activeProblemOf(messages)) return bad("finish or dismiss the problem first", 409);
 		if (hasUnresolvedQuestion(messages)) return bad("answer the question first", 409);
 		if (pendingFlashOf(messages)) return bad("finish the problem card first", 409);
-		if (pending) return Response.json({ toolCallId: pending.toolCallId, pose: pending.pose, posedAt: pending.posedAt });
+		if (pending?.pose.iid) return Response.json({ toolCallId: pending.toolCallId, pose: pending.pose, posedAt: pending.posedAt });
+		// A v1 pose has no item to grade against: it is closed unanswered.
+		if (pending) saveTo(chatId, newConceptResult(pending.toolCallId, { pose: pending.pose, answer: "", conf: 50, secs: 0, hints: 0, failures: 0, ended: true }));
 		// An answer saved but never graded is graded before anything new is posed.
-		for (const u of ungradedConceptsOf(messages)) {
-			const g = await gradeStored(chatId, u.toolCallId);
-			if (!g.ok) return failedResponse(g.error);
-		}
+		const stuck = await settleUngraded(getChat(chatId)!.messages as LhMessage[]);
+		if (stuck) return stuck;
 		const skips = skipList(chatId);
-		let skippedNow = 0;
-		for (let tries = 0; tries < MAX_PROBE_TRIES; tries++) {
+		for (let tries = 0; tries < MAX_SKIPS; tries++) {
 			const r = await runLearn(["next", ...[...skips].flatMap((id) => ["--exclude", id])]);
 			if (!r.ok) return bad(r.error, 409);
-			if ((r.json as { done?: boolean }).done && skippedNow > 0) break; // only unwritable cards were left
 			if ((r.json as { paused?: boolean }).paused) return Response.json({ end: null, notice: REWRITE_LINE });
 			if ((r.json as { done?: boolean }).done) {
 				const fresh = getChat(chatId)!.messages as LhMessage[];
@@ -367,27 +398,22 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 				return Response.json({ end: stats });
 			}
 			const card = r.json as CardItem;
-			const probe = await probeFor(card);
-			if (!probe) {
+			if (!card.item) {
 				skips.add(card.id);
-				skippedNow++;
 				continue;
 			}
+			const h = await readHeld(card.id, card.item);
+			if (!h) return bad("could not read the concept", 409);
 			// `next` records nothing in the CLI, so dropping the pose when a turn began meanwhile is safe.
 			if (isTurnRunning(chatId)) return bad("a turn is running", 409);
 			const toolCallId = `call_concept_${randomBytes(4).toString("hex")}`;
-			const pose: ConceptPose = { id: card.id, cue: card.cue, mode: card.mode, probe: probe.probe, hintAvailable: true };
-			hold(toolCallId, { id: card.id, title: card.title, key: card.key, target: probe.target, value: probe.value, hint: probe.hint });
+			const pose = poseOf(card, card.item);
+			hold(toolCallId, h);
 			const message = newConceptPose(toolCallId, pose);
 			saveTo(chatId, message);
-			prefetch(chatId, card.id);
-			return Response.json({ toolCallId, pose, posedAt: message.timestamp, ...(skippedNow ? { notice: "grader unavailable" } : {}) });
+			return Response.json({ toolCallId, pose, posedAt: message.timestamp });
 		}
-		// Every card tried had no probe: the grader is out, so the deck pauses.
-		const stats = conceptRunStats(getChat(chatId)!.messages as LhMessage[]);
-		saveTo(chatId, await endMarker(stats.items, stats.minutes, PAUSED_LINE));
-		skipped.delete(chatId);
-		return Response.json({ paused: true });
+		return bad("too many concepts without items", 409);
 	}
 
 	if (action === "end") {
@@ -409,10 +435,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 	const toolCallId = body.toolCallId;
 	if (action === "retry" && toolCallId === undefined) {
 		// Settles every saved answer without a grade, oldest first (the next Start does the same).
-		for (const u of ungradedConceptsOf(messages)) {
-			const g = await gradeStored(chatId, u.toolCallId);
-			if (!g.ok) return failedResponse(g.error);
-		}
+		const stuck = await settleUngraded(messages);
+		if (stuck) return stuck;
 		return Response.json({ graded: true, ...(await todayBlock().then((t) => (t ? { today: t } : {}))) });
 	}
 	if (typeof toolCallId !== "string" || !CALL_ID.test(toolCallId)) return bad("bad toolCallId");
@@ -422,7 +446,7 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		if (pending?.toolCallId !== toolCallId) return bad("that card is not pending");
 		const { secs } = body;
 		if (typeof secs !== "number" || !(secs >= 0 && secs <= 3600)) return bad("bad secs");
-		const hints = pending.pose.hint ? 1 : 0;
+		const hints = helped(pending.pose) ? 1 : 0;
 		if (action === "surrender") {
 			saveTo(chatId, newConceptResult(toolCallId, { pose: pending.pose, answer: "", conf: 0, secs: Math.round(secs), hints, surrendered: true, failures: 0 }));
 			return gradeResponse(toolCallId);
@@ -438,10 +462,21 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 	if (action === "hint") {
 		if (pending?.toolCallId !== toolCallId) return bad("that card is not pending");
 		if (pending.pose.hint) return Response.json({ hint: pending.pose.hint });
-		const hint = held.get(toolCallId)?.hint;
+		const hint = (await heldFor(toolCallId, pending.pose))?.item.hint;
 		if (!hint) return bad("hint unavailable", 409);
 		patchPose(chatId, toolCallId, (p) => ({ ...p, hint }));
 		return Response.json({ hint });
+	}
+
+	if (action === "options") {
+		if (pending?.toolCallId !== toolCallId) return bad("that card is not pending");
+		if (pending.pose.options) return Response.json({ options: pending.pose.options });
+		if (!pending.pose.hasOptions) return bad("no options", 409);
+		const stored = (await heldFor(toolCallId, pending.pose))?.item.options;
+		if (!stored?.length) return bad("no options", 409);
+		const options = shuffled(stored);
+		patchPose(chatId, toolCallId, (p) => ({ ...p, options }));
+		return Response.json({ options });
 	}
 
 	if (action === "retry") {
@@ -452,14 +487,17 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 	}
 
 	if (action === "flag") {
-		const note = typeof body.note === "string" && body.note.length <= MAX_NOTE && !/[\r\n]/.test(body.note) ? body.note.trim() : "";
-		if (!note) return bad("bad note");
+		const { reason } = body;
+		if (typeof reason !== "string" || !FLAG_REASONS.includes(reason)) return bad("bad reason");
+		if (body.note !== undefined && (typeof body.note !== "string" || body.note.length > MAX_NOTE || /[\r\n]/.test(body.note))) return bad("bad note");
+		const note = typeof body.note === "string" ? body.note.trim() : "";
 		const result = messages.find((m) => m.role === "toolResult" && m.toolCallId === toolCallId && m.toolName === CONCEPT_TOOL) as { details?: ConceptResultDetails } | undefined;
 		if (!result?.details?.graded) return bad("no graded card to flag");
-		const r = await runLearn(["concept-flag", result.details.pose.id, `--note=${note}`]);
+		const { pose } = result.details;
+		const r = await runLearn(["concept-flag", pose.id, "--reason", reason, ...(pose.iid ? ["--iid", pose.iid] : []), ...(note ? [`--note=${note}`] : [])]);
 		if (!r.ok) return bad(r.error, 409);
 		patchResult(chatId, toolCallId, (d) => ({ ...d, flagged: true }));
-		return Response.json({ ok: true });
+		return Response.json({ ok: true, voided: !!(r.json as { voided?: boolean }).voided });
 	}
 
 	return bad("bad action");

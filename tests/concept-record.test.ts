@@ -41,6 +41,13 @@ describe("concept deck in the record", () => {
 		assert.equal(consecutiveGradeFailures([pose(), bad, graded]), 0);
 		assert.equal(consecutiveGradeFailures([pose(), result({ failures: 2 }), newFlashEndMarker(1, 1) as never]), 0);
 	});
+	it("a v2 pose and grade carry the item fields and no target", () => {
+		const v2: ConceptPose = { ...POSE, iid: "a1", format: "pick", give: ["one option"], options: ["x", "y"] };
+		assert.deepEqual(pendingConceptOf([newConceptPose(ID, v2) as unknown as LhMessage])?.pose, v2);
+		const graded = { outcome: "solved", rating: 3, feedback: "", miss: null, key: "k", title: "T", points: [{ point: "p", hit: true, note: "" }], modelAnswer: "m", why: "w", hisWords: null } as const;
+		assert.equal(consecutiveGradeFailures([pose(), result({ failures: 1 }), result({ graded })]), 0);
+		assert.equal(revealedConceptOf([pose(), result({ graded })])?.details.graded?.modelAnswer, "m");
+	});
 	it("the deck is open after an answer and closed by the end marker", () => {
 		assert.equal(conceptDeckOpen([pose(), result()]), true);
 		assert.equal(conceptDeckOpen([pose(), result(), newFlashEndMarker(1, 1) as never]), false);

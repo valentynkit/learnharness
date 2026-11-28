@@ -17,7 +17,7 @@ export interface RevealModel {
 export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 	const g = d.graded;
 	if (!g) return null;
-	const rows = [{ label: "Asked about", text: g.target }];
+	const rows: { label: string; text: string }[] = g.target ? [{ label: "Asked about", text: g.target }] : [];
 	if (g.feedback) rows.push({ label: "What to add", text: g.feedback });
 	return {
 		rating: g.rating,

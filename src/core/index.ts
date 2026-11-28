@@ -72,7 +72,7 @@ export {
 	revealedConceptOf,
 	ungradedConceptsOf,
 } from "./concept.ts";
-export type { ConceptGraded, ConceptOutcome, ConceptPose, ConceptResultDetails } from "./concept.ts";
+export type { ConceptGraded, ConceptPoint, ConceptOutcome, ConceptPose, ConceptResultDetails } from "./concept.ts";
 export * from "./review.ts";
 export * from "./compaction.ts";
 export * from "./input-events.ts";

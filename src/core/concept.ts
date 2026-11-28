@@ -2,8 +2,8 @@
  * Concept cards in the chat record (Review design 2026-11-27 §7): a synthetic
  * assistant message per card (a `concept` call), a tool result once answered.
  * The deck never reaches the model (native-messages skips it). The key, the
- * target, the value and the hint never ride the pose: the server holds them
- * under the pose id. Pure: no IO.
+ * answer, the required points, the exact value and the hint never ride the
+ * pose: the server holds them under the pose id. Pure: no IO.
  */
 
 import type { AssistantMessage, JsonObject, JsonValue, ToolResultMessage } from "@earendil-works/pi-ai";
@@ -17,23 +17,47 @@ export interface ConceptPose {
 	id: string;
 	cue: string;
 	mode: string;
+	/** The item's ask. */
 	probe: string;
 	hintAvailable: boolean;
 	/** The hint, once he asked for it (a reload keeps it, and `hints` stays 1). */
 	hint?: string;
+	/** The stored item posed; absent on a v1 pose. */
+	iid?: string;
+	format?: string;
+	setup?: string;
+	code?: string;
+	lang?: string;
+	/** The instruction line: what the answer must contain. */
+	give?: string[];
+	/** `pick`: shuffled once at the pose. Other formats: present only after he asked to see options. */
+	options?: string[];
+	/** The item has options he can ask for ("No idea, show options"). */
+	hasOptions?: boolean;
 }
 
 export type ConceptOutcome = "solved" | "solved_with_hints" | "wrong" | "surrendered";
+
+export interface ConceptPoint {
+	point: string;
+	hit: boolean;
+	note: string;
+}
 
 export interface ConceptGraded {
 	outcome: ConceptOutcome;
 	rating: number;
 	feedback: string;
 	miss: string | null;
-	/** The span of the key the probe asked about (the whole key when it is unknown). */
-	target: string;
+	/** v1 records only: the span of the key the probe asked about. */
+	target?: string;
 	key: string;
 	title: string;
+	/** Per required point, hit or missed (v2). */
+	points?: ConceptPoint[];
+	modelAnswer?: string;
+	why?: string;
+	hisWords?: string | null;
 	/** When the card is due again (ISO), from `learn grade --json`. */
 	next?: string;
 }
