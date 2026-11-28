@@ -26,6 +26,7 @@ import { piEngineForSpec, type PiEngine } from "../agent/models.ts";
 import {
 	CONFIDENCE_STOPS,
 	PAUSED_LINE,
+	REWRITE_LINE,
 	PAUSE_AFTER_FAILURES,
 	activeProblemOf,
 	conceptRunStats,
@@ -356,6 +357,7 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 			const r = await runLearn(["next", ...[...skips].flatMap((id) => ["--exclude", id])]);
 			if (!r.ok) return bad(r.error, 409);
 			if ((r.json as { done?: boolean }).done && skippedNow > 0) break; // only unwritable cards were left
+			if ((r.json as { paused?: boolean }).paused) return Response.json({ end: null, notice: REWRITE_LINE });
 			if ((r.json as { done?: boolean }).done) {
 				const fresh = getChat(chatId)!.messages as LhMessage[];
 				const stats = conceptRunStats(fresh);

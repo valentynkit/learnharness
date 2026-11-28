@@ -62,6 +62,8 @@ export const CONFIDENT_ERROR = 80;
 /** Grade failures in a row that pause the deck. */
 export const PAUSE_AFTER_FAILURES = 2;
 export const PAUSED_LINE = "Concepts paused · grader unavailable";
+/** The line shown while `[review] concepts_paused` is set in lanes.toml. */
+export const REWRITE_LINE = "Concepts paused · rewrite in progress";
 
 export function isConfidentError(d: Pick<ConceptResultDetails, "conf" | "graded">): boolean {
 	return !!d.graded && (d.graded.outcome === "wrong" || d.graded.outcome === "surrendered") && d.conf >= CONFIDENT_ERROR;

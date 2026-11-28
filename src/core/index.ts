@@ -58,6 +58,7 @@ export type { FlashAnswer, FlashItem, FlashResultDetails } from "./flash.ts";
 export {
 	CONFIDENT_ERROR,
 	PAUSED_LINE,
+	REWRITE_LINE,
 	PAUSE_AFTER_FAILURES,
 	RATING_NAMES,
 	conceptDeckOpen,

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import type { DeckBlock, TodayBlock, WeekBlock } from "@/src/core";
+import { REWRITE_LINE, type DeckBlock, type TodayBlock, type WeekBlock } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { outcomes, PracticeDots, practiceSentence, ResultBar, ResultLegend, type Outcome } from "@/components/result-bar";
 
@@ -59,6 +59,7 @@ export function deckCells(d: DeckBlock): { set: Outcome[]; extra: Outcome[] } {
 
 function deckText(d: DeckBlock): React.ReactNode {
 	if (d.state === "empty") return "nothing due";
+	if (d.state === "paused") return REWRITE_LINE;
 	const extra = Math.max(0, d.done - d.plan);
 	if (d.state === "in_plan") return <>{d.done} of {d.plan} in <span title={SET_HINT}>today's set</span></>;
 	return (

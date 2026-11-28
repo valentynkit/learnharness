@@ -10,7 +10,7 @@ const { POST } = await import("../app/api/concepts/route.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { setConceptEngine, setConceptTimeoutMs, conceptPrefetchIdle, resetConceptState } = await import("../src/server/concept-deck.ts");
 const { WRITE_SYSTEM_PROMPT, GRADE_SYSTEM_PROMPT, TARGET_SYSTEM_PROMPT } = await import("../src/agent/concept-prompts.ts");
-const { pendingConceptOf, ungradedConceptsOf, consecutiveGradeFailures, PAUSED_LINE } = await import("../src/core/index.ts");
+const { pendingConceptOf, ungradedConceptsOf, consecutiveGradeFailures, PAUSED_LINE, REWRITE_LINE } = await import("../src/core/index.ts");
 
 const TODAY = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8").replace(/\s*\n\s*/g, " ");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-concept-fake-"));
@@ -120,6 +120,16 @@ describe("/api/concepts", () => {
 		assert.ok(!/"value"/.test(wire));
 		assert.deepEqual(Object.keys(res.pose).sort(), ["cue", "hintAvailable", "id", "mode", "probe"]);
 		assert.equal(pendingConceptOf(msgs(id))?.toolCallId, res.toolCallId);
+	});
+
+	it("a paused deck serves nothing and says why", async () => {
+		fakeLearn({ plain: JSON.stringify({ done: true, paused: true }), excluding: JSON.stringify({ done: true, paused: true }) });
+		const id = newChat();
+		const res = await json({ chatId: id, action: "next" });
+		assert.deepEqual(res, { end: null, notice: "Concepts paused · rewrite in progress" });
+		assert.equal(res.notice, REWRITE_LINE);
+		assert.equal(calls.write, 0);
+		assert.equal(msgs(id).length, 0);
 	});
 
 	it("uses the prefetched probe when next returns the cached card", async () => {

@@ -1,7 +1,7 @@
 /** The `learn today --json` / `learn week --json` contracts (Review design 2026-11-27 §5).
  *  The CLI is the only source of these numbers; the app renders them. */
 
-export type DeckState = "empty" | "done" | "plan_done" | "in_plan";
+export type DeckState = "empty" | "done" | "plan_done" | "in_plan" | "paused";
 
 export interface DeckBlock {
 	plan: number;

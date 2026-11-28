@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { handoffOf, type DeckBlock, type TodayBlock } from "@/src/core";
+import { handoffOf, REWRITE_LINE, type DeckBlock, type TodayBlock } from "@/src/core";
 
 /** The Concepts deck in the Review dock; false turns it off (the slot then reads "Concept cards · off"). */
 export const CONCEPTS_ENABLED = true;
@@ -83,6 +83,13 @@ export function ReviewProgress({
 	const other: DeckName = deck === "problems" ? "concepts" : "problems";
 	const otherOff = other === "concepts" && !conceptsEnabled;
 	const isCompact = compact ?? narrow;
+	if (cur.state === "paused") {
+		return (
+			<div data-testid="review-progress" className={cn(line, "px-4 pt-3")}>
+				{REWRITE_LINE}
+			</div>
+		);
+	}
 	if (cur.state === "empty") {
 		return (
 			<div data-testid="review-progress" className={cn(line, "px-4 pt-3")}>
@@ -95,7 +102,7 @@ export function ReviewProgress({
 	if (isCompact) {
 		const initial = (d: DeckName) => (d === "problems" ? "P" : "C");
 		const o = today[other];
-		const mid = otherOff ? "C off" : `${initial(other)} ${o.done}/${o.plan}`;
+		const mid = otherOff ? "C off" : o.state === "paused" ? "C paused" : `${initial(other)} ${o.done}/${o.plan}`;
 		const first = `${initial(deck)} ${cur.done}/${cur.plan}`;
 		return (
 			<div ref={ref} data-testid="review-progress" title={title} className={cn(line, "px-4 pt-3")}>
@@ -112,7 +119,7 @@ export function ReviewProgress({
 				<span>· {tail}</span>{" "}
 			</span>
 			<span className="shrink-0 opacity-60">
-				{otherOff ? CONCEPTS_OFF : `${NAME[other]} ${today[other].state === "in_plan" ? `${today[other].done} of ${today[other].plan}` : `${today[other].done} · set done`}`}
+				{otherOff ? CONCEPTS_OFF : today[other].state === "paused" ? REWRITE_LINE : `${NAME[other]} ${today[other].state === "in_plan" ? `${today[other].done} of ${today[other].plan}` : `${today[other].done} · set done`}`}
 			</span>
 		</div>
 	);
@@ -136,6 +143,8 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 						<>
 							<span className="text-foreground">Concept cards next</span> {h.concepts.cards} in today's set · ~{h.concepts.minutes} min
 						</>
+					) : today.concepts.state === "paused" ? (
+						REWRITE_LINE
 					) : (
 						CONCEPTS_OFF
 					)}
