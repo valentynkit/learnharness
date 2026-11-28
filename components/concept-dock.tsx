@@ -128,8 +128,8 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	};
 	const stepConf = (d: number) => setConfIdx((i) => Math.max(0, Math.min(CONFIDENCE_STOPS.length - 1, i + d)));
 
-	const state = useRef({ onEnd, pickOption });
-	state.current = { onEnd, pickOption };
+	const state = useRef({ onEnd, pickOption, hasOptions: !!options });
+	state.current = { onEnd, pickOption, hasOptions: !!options };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -145,7 +145,7 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 				e.preventDefault();
 				stepConf(e.key === "ArrowLeft" ? -1 : 1);
-			} else if (/^[1-4]$/.test(e.key)) {
+			} else if (/^[1-4]$/.test(e.key) && state.current.hasOptions) {
 				e.preventDefault();
 				state.current.pickOption(Number(e.key) - 1);
 			}
@@ -161,13 +161,13 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			{pose.code && <ToolContentResponse>{`\`\`\`${pose.lang ?? ""}\n${pose.code}\n\`\`\``}</ToolContentResponse>}
 			<p data-testid="concept-probe" className="font-prose text-lg leading-snug">{pose.probe}</p>
 			{pose.give && pose.give.length > 0 && (
-				<p data-testid="concept-give" className="font-ui text-sm text-muted-foreground">{GLOSSARY.give}: {pose.give.join(" · ")}</p>
+				<p data-testid="concept-give" className="font-ui text-lg text-muted-foreground">{GLOSSARY.give}: {pose.give.join(" · ")}</p>
 			)}
 			{hint && <p data-testid="concept-hint-text" className="font-prose text-sm italic text-muted-foreground">Hint: {hint}</p>}
 			{options ? (
 				<div className="flex flex-col gap-2" data-testid="concept-options">
 					{options.map((o, i) => (
-						<button key={o} type="button" data-testid="concept-option" disabled={busy} onClick={() => pickOption(i)} className="flex items-baseline gap-2 rounded-lg border bg-background px-3 py-2 text-left font-prose text-lg leading-snug hover:bg-muted">
+						<button key={i} type="button" data-testid="concept-option" disabled={busy} onClick={() => pickOption(i)} className="flex items-baseline gap-2 rounded-lg border bg-background px-3 py-2 text-left font-prose text-lg leading-snug hover:bg-muted">
 							<span className={keyChip}>{i + 1}</span>
 							{o}
 						</button>

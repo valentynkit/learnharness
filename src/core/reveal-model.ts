@@ -23,7 +23,7 @@ export interface RevealModel {
 export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 	const g = d.graded;
 	if (!g) return null;
-	if (g.points) {
+	if (g.points?.length) {
 		return {
 			rating: g.rating,
 			right: g.outcome === "solved" || g.outcome === "solved_with_hints",
