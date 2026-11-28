@@ -35,7 +35,7 @@ describe("quizItems", () => {
 		assert.deepEqual(items.map((i) => i.conf), [90, 85, null]);
 		assert.equal(items[2]!.written, true);
 		assert.equal(items[2]!.missClass, "cue");
-		assert.equal(items[0]!.key, "chat1:a1");
+		assert.equal(items[0]!.key, "chat1:a1:1", "one key per run and item (phase 3 review fix)");
 		assert.ok(items.every((i) => i.runId === "a1"));
 	});
 	it("maps outcomes: solved right, solvedWithHints partly, movedOn missed; Don't know is dontknow", () => {
@@ -92,5 +92,49 @@ describe("quizProgress and quizEnd", () => {
 	});
 	it("no run calls: no progress", () => {
 		assert.equal(quizProgress([]), null);
+	});
+});
+
+// Phase 3 review fixes.
+describe("review fixes", () => {
+	it("a posed choice item with the client's placeholder result is not graded", () => {
+		const msgs = [...choice("p1", 1, 2, 0, { correct: true, confidence: 90 }), call("p2", "probe", { run: { item: 2, of: 2 } }, MIN), result("p2", "probe", null, MIN + 1)];
+		assert.deepEqual(quizItems(msgs, "c").map((i) => i.callId), ["p1"]);
+		assert.equal(quizProgress(msgs)?.done, false);
+		assert.equal(quizEndsByCall(msgs, "c").size, 0);
+	});
+	it("a re-asked item number counts once (first graded wins) and the end marker follows the last item", () => {
+		const msgs = [
+			...choice("t1", 1, 3, 0, { correct: true, confidence: 70 }),
+			...choice("t2", 2, 3, MIN * 2, { correct: false, confidence: 60 }),
+			...choice("t2b", 2, 3, MIN * 4, { correct: true, confidence: 60 }),
+			...choice("t3", 3, 3, MIN * 6, { correct: true, confidence: 60 }),
+		];
+		const items = quizItems(msgs, "c");
+		assert.deepEqual(items.map((i) => i.callId), ["t1", "t2", "t3"]);
+		assert.deepEqual([...quizEndsByCall(msgs, "c").entries()], [["t3", ["2 of 3 right · 7 min"]]]);
+	});
+	it("the last item re-asked: the marker sits after the re-ask", () => {
+		const msgs = [...choice("s1", 1, 2, 0, { correct: true, confidence: 70 }), ...choice("s2", 2, 2, MIN * 2, { correct: false, confidence: 60 }), ...choice("s2b", 2, 2, MIN * 4, { correct: true, confidence: 60 })];
+		assert.deepEqual([...quizEndsByCall(msgs, "c").keys()], ["s2b"]);
+		assert.deepEqual(quizEndsByCall(msgs, "c").get("s2b"), ["1 of 2 right · 5 min"]);
+	});
+	it("a second run whose item 1 lacks run still starts a new run", () => {
+		const msgs = [
+			...choice("a1", 1, 2, 0, { correct: true, confidence: 70 }),
+			...choice("a2", 2, 2, MIN, { correct: true, confidence: 70 }),
+			call("b1", "probe", { question: "q" }, MIN * 3),
+			result("b1", "probe", { kind: "quiz", correct: true, answers: [] }, MIN * 3 + 1),
+			...choice("b2", 2, 2, MIN * 5, { correct: false, confidence: 70 }),
+		];
+		const items = quizItems(msgs, "c");
+		assert.notEqual(items.at(-1)!.runId, items[0]!.runId);
+		assert.deepEqual(quizEndsByCall(msgs, "c").get("a2"), ["2 of 2 right · 2 min"]);
+	});
+	it("record keys are per run and item, so a re-ask is one record", () => {
+		const msgs = [...choice("k1", 1, 2, 0, { correct: false, confidence: 60 }), ...choice("k1b", 1, 2, MIN, { correct: true, confidence: 60 })];
+		const items = quizItems(msgs, "chat");
+		assert.equal(items.length, 1);
+		assert.equal(items[0]!.verdict, "missed", "the first graded answer is the score");
 	});
 });

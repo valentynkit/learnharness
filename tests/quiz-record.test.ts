@@ -23,8 +23,8 @@ test("each item is sent once, with its verdict and confidence", async () => {
 	await recordQuizItems("chat1", msgs, run);
 	await recordQuizItems("chat1", msgs, run);
 	assert.equal(sent.length, 2);
-	assert.deepEqual(sent[0], ["quiz", "item", "--key", "chat1:q1", "--run", "q1", "--item", "1", "--of", "2", "--verdict", "right", "--conf", "90"]);
-	assert.deepEqual(sent[1], ["quiz", "item", "--key", "chat1:q2", "--run", "q1", "--item", "2", "--of", "2", "--verdict", "dontknow"]);
+	assert.deepEqual(sent[0], ["quiz", "item", "--key", "chat1:q1:1", "--run", "q1", "--item", "1", "--of", "2", "--verdict", "right", "--conf", "90"]);
+	assert.deepEqual(sent[1], ["quiz", "item", "--key", "chat1:q1:2", "--run", "q1", "--item", "2", "--of", "2", "--verdict", "dontknow"]);
 });
 
 test("a failing CLI is retried on the next persist and never throws", async () => {

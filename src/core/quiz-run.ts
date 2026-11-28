@@ -22,6 +22,8 @@ export interface QuizItem {
 	missClass: string | null;
 }
 
+const ITEM_TOOLS = new Set(["probe", PRACTICE_PROBLEM_TOOL]);
+
 const OUTCOME: Record<string, QuizVerdict> = { solved: "right", solvedWithHints: "partly", movedOn: "missed", surrendered: "missed" };
 
 interface Posed {
@@ -42,20 +44,34 @@ function posedCalls(messages: readonly LhMessage[]): Posed[] {
 	}
 	const out: Posed[] = [];
 	let current: string | null = null;
+	let prevItem = 0;
 	for (const m of messages) {
 		if ((m as { role?: string }).role !== "assistant") continue;
 		for (const b of (m as AssistantMessage).content) {
-			if (b.type !== "toolCall" || refused.has(b.id)) continue;
+			if (b.type !== "toolCall" || refused.has(b.id) || !ITEM_TOOLS.has(b.name)) continue;
 			const run = parseRun(b.arguments);
-			if (!run) continue;
-			if (run.item === 1 || current === null) current = b.id;
+			// A posed item without `run` closes the run; a lower number starts a new one; the same
+			// number again is a re-ask inside the run (phase 3 review fix).
+			if (!run) {
+				current = null;
+				continue;
+			}
+			if (current === null || run.item < prevItem) current = b.id;
+			prevItem = run.item;
 			out.push({ callId: b.id, name: b.name, runId: current, ...run, posedAt: (m as { timestamp?: number }).timestamp ?? 0 });
 		}
 	}
 	return out;
 }
 
+/** Each item number once per run; the first graded answer is the score (phase 3 review fix). */
 export function quizItems(messages: readonly LhMessage[], chatId: string): QuizItem[] {
+	const seen = new Set<string>();
+	return quizAttempts(messages, chatId).filter((i) => !seen.has(i.key) && (seen.add(i.key), true));
+}
+
+/** Every graded attempt, re-asks included, in transcript order. */
+function quizAttempts(messages: readonly LhMessage[], chatId: string): QuizItem[] {
 	const posed = posedCalls(messages);
 	const byId = new Map(posed.map((p) => [p.callId, p]));
 	const results = new Map<string, ToolResultMessage>();
@@ -83,16 +99,17 @@ export function quizItems(messages: readonly LhMessage[], chatId: string): QuizI
 				const verdict = typeof args.outcome === "string" && Object.hasOwn(OUTCOME, args.outcome) ? OUTCOME[args.outcome]! : null;
 				if (!p || !verdict) continue;
 				const missClass = typeof args.missClass === "string" ? args.missClass : null;
-				items.push({ ...base, ...p, key: `${chatId}:${p.callId}`, verdict, written: true, missClass, callId: b.id });
+				items.push({ ...base, ...p, key: `${chatId}:${p.runId}:${p.item}`, verdict, written: true, missClass, callId: b.id });
 				continue;
 			}
 			const p = byId.get(b.id);
 			if (!p) continue;
-			const answer = (res.details ?? {}) as { dismissed?: boolean; dontKnow?: boolean; correct?: boolean; confidence?: unknown };
-			if (answer.dismissed) continue;
+			const answer = res.details as { kind?: string; dismissed?: boolean; dontKnow?: boolean; correct?: boolean; confidence?: unknown } | null;
+			// The client's placeholder result for a posed question carries no answer yet.
+			if (!answer || typeof answer !== "object" || answer.kind !== "quiz" || answer.dismissed) continue;
 			const verdict: QuizVerdict = answer.dontKnow ? "dontknow" : answer.correct ? "right" : "missed";
 			const conf = !answer.dontKnow && typeof answer.confidence === "number" ? answer.confidence : null;
-			items.push({ ...base, ...p, key: `${chatId}:${p.callId}`, verdict, conf, written: false });
+			items.push({ ...base, ...p, key: `${chatId}:${p.runId}:${p.item}`, verdict, conf, written: false });
 		}
 	}
 	return items;
@@ -120,25 +137,27 @@ export function quizEyebrow(run: { item: number; of: number }): string {
 const isConfidentError = (i: QuizItem) => i.verdict === "missed" && i.conf !== null && i.conf >= CONFIDENT_ERROR_AT;
 
 /** The run's end line, once an item with `item === of` is graded; `callId` is where it shows. */
-export function quizEnd(items: QuizItem[], runId: string): { lines: string[]; callId: string } | null {
+export function quizEnd(items: QuizItem[], runId: string, attempts: QuizItem[] = items): { lines: string[]; callId: string } | null {
 	const run = items.filter((i) => i.runId === runId);
 	const last = run.find((i) => i.item === i.of);
 	if (!last) return null;
+	const tried = attempts.filter((i) => i.runId === runId);
 	const right = run.filter((i) => i.verdict === "right").length;
 	const errors = run.filter(isConfidentError).length;
-	const start = Math.min(...run.map((i) => i.posedAt));
-	const end = Math.max(...run.map((i) => i.gradedAt));
+	const start = Math.min(...tried.map((i) => i.posedAt));
+	const end = Math.max(...tried.map((i) => i.gradedAt));
 	const min = Math.max(1, Math.round((end - start) / 60_000));
 	const parts = [`${right} of ${last.of} right`, errors ? `${errors} confident error${errors === 1 ? "" : "s"}` : "", `${min} min`];
-	return { lines: [parts.filter(Boolean).join(" · ")], callId: last.callId };
+	return { lines: [parts.filter(Boolean).join(" · ")], callId: tried.at(-1)!.callId };
 }
 
 /** The end lines keyed by the call they follow, for every finished run in the chat. */
 export function quizEndsByCall(messages: readonly LhMessage[], chatId: string): Map<string, string[]> {
 	const items = quizItems(messages, chatId);
+	const attempts = quizAttempts(messages, chatId);
 	const out = new Map<string, string[]>();
 	for (const runId of new Set(items.map((i) => i.runId))) {
-		const end = quizEnd(items, runId);
+		const end = quizEnd(items, runId, attempts);
 		if (end) out.set(end.callId, end.lines);
 	}
 	return out;
