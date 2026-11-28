@@ -9,7 +9,11 @@ import { PathInput } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
+import { FooterKeys } from "@/components/kit";
+import { useHasWhy } from "@/components/why-registry";
+import { ROLE } from "@/lib/type-roles";
 import {
+	GLOSSARY,
 	buildAnswer,
 	repairMathForDisplay,
 	normalizeQuizType,
@@ -264,6 +268,7 @@ function QuestionDockForm({
 	compactionRunning = false,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
+	const hasWhy = useHasWhy();
 
 	// Canonical QuestionData, built once per question. Quiz options are
 	// deterministically shuffled (seeded by toolCallId) so position never leaks
@@ -571,7 +576,7 @@ function QuestionDockForm({
 			    Capped by the measured column (--dock-max-h; the old fixed 55dvh cut
 			    long questions short — owner round, 2026-10-05). */}
 			<div data-dock-scroll-area="" data-session-find-root="" className="max-h-[var(--dock-max-h,55dvh)] overflow-y-auto px-4 pt-3">
-				<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+				<div className={`mb-1 ${ROLE.eyebrow}`}>
 					{toolName === "probe"
 						? "Probe"
 						: toolName === "recall"
@@ -585,11 +590,11 @@ function QuestionDockForm({
 											: "Question"}
 					{qd.mode === "multi-select" && " · select all that apply"}
 				</div>
-				<div className="mb-3 font-medium">
+				<div data-testid="dock-question" className={`mb-3 ${ROLE.reading}`}>
 					<ToolContentResponse>{qd.question}</ToolContentResponse>
 				</div>
 				{qd.context && (
-					<div className="mb-3 text-sm text-muted-foreground">
+					<div className={`mb-3 ${ROLE.reading}`}>
 						<ToolContentResponse>{qd.context}</ToolContentResponse>
 					</div>
 				)}
@@ -607,7 +612,7 @@ function QuestionDockForm({
 									data-kbdrow={i}
 									onClick={() => toggle(i)}
 									className={cn(
-										"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors",
+										`flex items-start gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors ${ROLE.reading}`,
 										isSel ? "border-primary bg-accent" : "hover:bg-accent/50",
 										i === kbdIdx && !isSel && "ring-1 ring-border bg-accent/40",
 									)}
@@ -655,7 +660,7 @@ function QuestionDockForm({
 								className={cn(
 									// Option-row layout + radio circle (owner); the dashed
 									// outline stays — this is the deliberate non-answer.
-									"flex items-start gap-3 rounded-lg border border-dashed px-3 py-2 text-left text-sm outline-none transition-colors",
+									`flex items-start gap-3 rounded-lg border border-dashed px-3 py-2 text-left outline-none transition-colors ${ROLE.reading}`,
 									sel.dontKnow ? "border-primary text-foreground" : "text-muted-foreground",
 									kbdIdx === optionCount && !sel.dontKnow && "ring-1 ring-border bg-accent/40",
 								)}
@@ -670,7 +675,7 @@ function QuestionDockForm({
 								>
 									{sel.dontKnow && <span className="size-1.5 rounded-full bg-current" />}
 								</span>
-								<span>I don't know</span>
+								<span>{GLOSSARY.dontKnow}</span>
 							</button>
 						)}
 
@@ -682,7 +687,7 @@ function QuestionDockForm({
 								data-kbdrow={optionCount}
 								onClick={selectOther}
 								className={cn(
-									"flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors",
+									`flex items-start gap-3 rounded-lg border px-3 py-2 text-left outline-none transition-colors ${ROLE.reading}`,
 									sel.otherSelected ? "border-primary bg-accent" : "border-dashed hover:bg-accent/50",
 									kbdIdx === optionCount && !sel.otherSelected && "ring-1 ring-border bg-accent/40",
 								)}
@@ -764,12 +769,9 @@ function QuestionDockForm({
 				<div className="border-t border-border/60 px-4 py-2.5">
 					<div className="flex items-center gap-3">
 						<span
-							className={cn(
-								"shrink-0 text-xs font-medium uppercase tracking-wide",
-								sel.dontKnow ? "text-muted-foreground/50" : "text-muted-foreground",
-							)}
+							className={cn("shrink-0", ROLE.label, sel.dontKnow && "opacity-40")}
 						>
-							Confidence
+							{GLOSSARY.confidence}
 						</span>
 						<div
 							className={cn("relative h-4 min-w-0 flex-1", sel.dontKnow && "opacity-40")}
@@ -828,8 +830,9 @@ function QuestionDockForm({
 						<span
 							data-testid="confidence-value"
 							className={cn(
-								"w-9 shrink-0 text-right font-mono text-sm tabular-nums",
-								sel.dontKnow && "text-muted-foreground/50",
+								"w-9 shrink-0 text-right text-sm",
+								ROLE.numeric,
+								sel.dontKnow && "opacity-40",
 							)}
 						>
 							{sel.dontKnow ? "—" : `${CONFIDENCE_STOPS[confIdx]}%`}
@@ -854,8 +857,8 @@ function QuestionDockForm({
 					data-testid={qd.mode === "text" ? "answer-field" : "thinking-field"}
 					className="rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 				>
-					<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-						{qd.mode === "text" ? "Your answer" : "YOUR THINKING"}
+					<div className={`px-2.5 pt-2 ${ROLE.label}`}>
+						{qd.mode === "text" ? GLOSSARY.yourAnswer : GLOSSARY.yourThinking}
 					</div>
 					{qd.mode === "text" ? (
 						<PathInput
@@ -920,9 +923,20 @@ function QuestionDockForm({
 						/>
 					)}
 					<div className="flex items-center justify-between gap-2 p-1">
-						<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
-								{compactionRunning ? "compacting session…" : "↵ submits · ⇧↵ newline"}
-						</span>
+						<div aria-hidden className="pl-1.5">
+							{compactionRunning ? (
+								<span className={ROLE.chrome}>compacting session…</span>
+							) : (
+								<FooterKeys
+									keys={[
+										{ k: "↵", label: "submit" },
+										{ k: "⇧↵", label: "newline" },
+										{ k: "0", label: GLOSSARY.dontKnow, show: kind === "quiz" },
+										{ k: "w", label: GLOSSARY.why, show: hasWhy },
+									]}
+								/>
+							)}
+						</div>
 						<Button
 							type="submit"
 							disabled={!canSubmit || compactionRunning}

@@ -163,19 +163,28 @@ describe("DispatchCard — the BYOK refusal tone (owner, 2026-09-22)", () => {
 });
 
 describe("render smoke tests", () => {
-	it("QuizCard renders question, options, and the automatic 'I don't know'", () => {
+	it("QuizCard renders question, options, and the automatic Don't know", () => {
 		const html = renderDock({ toolName: "quiz", toolCallId: "q1", input: quizInput as never });
 		assert.match(html, /Which planet is closest to the sun\?/);
 		assert.match(html, /Mercury/);
-		assert.match(html, /I don&#x27;t know|I don't know/);
+		// One name for not knowing (spec 2026-11-28 coherent UX §4.3).
+		assert.match(html, /Don&#x27;t know/);
+		assert.doesNotMatch(html, /I don&#x27;t know/);
 		// The learner's voice: a labeled "Your thinking" composer-twin lives
 		// INSIDE the dock — never called optional, inviting the dump.
 		assert.ok(html.includes('data-testid="thinking-field"'), "thinking field present");
-		assert.match(html, /YOUR THINKING/, "labeled as the learner's voice (all caps, owner round 3)");
+		assert.match(html, /Your thinking/, "the glossary label, sentence case (spec 2026-11-28 coherent UX §4.3)");
+		assert.doesNotMatch(html, /YOUR THINKING/);
 		assert.match(html, /Why this answer\? Whatever comes to mind/, "placeholder invites, not apologizes (owner, placeholder round 2026-10-07)");
 		assert.ok(!html.includes("optional"), "the field is never called optional");
 		assert.match(html, /Submit answer/, "send becomes Submit answer");
-		assert.match(html, /↵ submits · ⇧↵ newline/, "the standard chord is discoverable (owner round 5)");
+		// The standard chord, in the one footer row (spec 2026-11-28 coherent UX §4.4, replacing owner round 5's text hint).
+		assert.match(html, /data-testid="footer-keys"/);
+		assert.match(html, /↵<\/span> submit/);
+		assert.match(html, /⇧↵<\/span> newline/);
+		assert.match(html, />0<\/span> Don&#x27;t know/, "quiz shows the 0 key");
+		assert.match(html, /data-testid="dock-question"[^>]*class="[^"]*font-prose|class="[^"]*font-prose[^"]*"[^>]*data-testid="dock-question"/, "question in prose");
+		assert.doesNotMatch(html, /text-muted-foreground\/50|text-foreground\/50/, "no faded content");
 		// The v1 desync bug: options are buttons with ARIA roles, not native inputs.
 		assert.ok(!html.includes('type="radio"'), "no native radio inputs");
 		assert.ok(html.includes('role="radio"'), "button-based radio role present");
@@ -192,7 +201,7 @@ describe("render smoke tests", () => {
 			toolCallId: "a1",
 			input: { question: "How confident are you?", options: [{ label: "Very" }, { label: "Somewhat" }] } as never,
 		});
-		assert.ok(!html.includes("I don&#x27;t know"), "ask has no 'I don't know'");
+		assert.ok(!html.includes("Don&#x27;t know"), "ask has no Don't know, nor its 0 key");
 		// Other is an editable OPTION ROW — a sibling of the options, with the
 		// radio circle + an inline input; picking it never displaces thinking.
 		assert.ok(html.includes('data-testid="other-option"'), "Other is an option row");
@@ -200,7 +209,7 @@ describe("render smoke tests", () => {
 		assert.ok(html.includes('role="radio"'), "Other row keeps the option role");
 		assert.match(html, /aria-checked="false"/, "circle starts unfilled");
 		assert.ok(html.includes('data-testid="thinking-field"'), "thinking field coexists with Other");
-		assert.match(html, /YOUR THINKING/, "ask select-mode also gets the learner's voice");
+		assert.match(html, /Your thinking/, "ask select-mode also gets the learner's voice (spec 2026-11-28 coherent UX §4.3)");
 	});
 
 	it("multi-select ask renders checkbox rows and the select-all hint", () => {
