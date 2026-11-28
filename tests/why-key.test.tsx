@@ -59,3 +59,18 @@ test("w opens the last card's Why and leaves the earlier one as it was", async (
 	}
 	assert.equal(toggleLatestWhy(), false, "unmounted cards leave the registry");
 });
+
+test("w does nothing when the newest answered card has no Why (review fix, spec §5.1 'latest answered card')", async () => {
+	const host = document.createElement("div");
+	document.body.append(host);
+	const root = createRoot(host);
+	const explain = { kind: "explain", questionText: "Explain.", answers: [], text: "mine", committed: "KEY-TEXT", dontKnow: false } as unknown as QuestionAnswerData;
+	try {
+		await act(async () => root.render(<><AnsweredCard answer={card("RIGHT-WHY", true)} /><AnsweredCard answer={explain} /></>));
+		await act(async () => { assert.equal(toggleLatestWhy(), false); });
+		assert.doesNotMatch(host.innerHTML, /RIGHT-WHY/, "the older check stays folded");
+	} finally {
+		await act(async () => root.unmount());
+		host.remove();
+	}
+});

@@ -2,20 +2,22 @@
 
 import { useSyncExternalStore } from "react";
 
-/** The Why folds mounted on the page, so `w` can toggle the newest one (the last in document
- *  order). Module scope, one per page load, like the ⌘T thinking store. */
-interface WhyEntry {
+/** Every answered card on the page, so `w` can toggle the Why of the newest one (the last in
+ *  document order) and do nothing when that card has none. Module scope, one per page load,
+ *  like the ⌘T thinking store. */
+interface CardEntry {
 	el: () => Element | null;
-	toggle: () => void;
+	/** Absent when the card has no Why (ask, explain, a check without an explanation). */
+	toggle?: () => void;
 }
 
-const entries = new Set<WhyEntry>();
+const entries = new Set<CardEntry>();
 const listeners = new Set<() => void>();
 const emit = () => {
 	for (const l of listeners) l();
 };
 
-export function registerWhy(entry: WhyEntry): () => void {
+export function registerWhy(entry: CardEntry): () => void {
 	entries.add(entry);
 	emit();
 	return () => {
@@ -24,12 +26,12 @@ export function registerWhy(entry: WhyEntry): () => void {
 	};
 }
 
-/** Marks a Why fold's element so document order comes from the page itself. */
+/** Marks an answered card's root so document order comes from the page itself. */
 export const WHY_ATTR = "data-why";
 
-export function toggleLatestWhy(): boolean {
-	if (typeof document === "undefined") return false;
-	const byEl = new Map<Element, WhyEntry>();
+function latest(): CardEntry | null {
+	if (typeof document === "undefined") return null;
+	const byEl = new Map<Element, CardEntry>();
 	for (const entry of entries) {
 		const el = entry.el();
 		if (el) byEl.set(el, entry);
@@ -37,12 +39,16 @@ export function toggleLatestWhy(): boolean {
 	const nodes = document.querySelectorAll(`[${WHY_ATTR}]`);
 	for (let i = nodes.length - 1; i >= 0; i--) {
 		const entry = byEl.get(nodes[i]!);
-		if (entry) {
-			entry.toggle();
-			return true;
-		}
+		if (entry) return entry;
 	}
-	return false;
+	return null;
+}
+
+export function toggleLatestWhy(): boolean {
+	const entry = latest();
+	if (!entry?.toggle) return false;
+	entry.toggle();
+	return true;
 }
 
 function subscribe(fn: () => void): () => void {
@@ -50,6 +56,7 @@ function subscribe(fn: () => void): () => void {
 	return () => listeners.delete(fn);
 }
 
+/** True when the newest answered card has a Why for `w` to toggle. */
 export function useHasWhy(): boolean {
-	return useSyncExternalStore(subscribe, () => entries.size > 0, () => false);
+	return useSyncExternalStore(subscribe, () => !!latest()?.toggle, () => false);
 }

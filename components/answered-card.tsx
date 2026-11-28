@@ -37,16 +37,16 @@ export function AnsweredCard({
 	// (or `w`) wins (spec 2026-11-28 coherent UX §7a).
 	const [whyToggled, setWhyOpen] = useState<boolean | null>(null);
 	const whyOpen = whyToggled ?? missed;
-	const whyRef = useRef<HTMLDivElement | null>(null);
+	const cardRef = useRef<HTMLDivElement | null>(null);
 	const hasWhy = answer.kind === "quiz" && !answer.dismissed && !!answer.explanation;
+	// Every answered card registers, so `w` acts only on the newest one (spec 2026-11-28 coherent UX §5.1).
 	useEffect(() => {
-		if (!hasWhy) return;
-		return registerWhy({ el: () => whyRef.current, toggle: () => setWhyOpen((v) => !(v ?? missed)) });
+		return registerWhy({ el: () => cardRef.current, toggle: hasWhy ? () => setWhyOpen((v) => !(v ?? missed)) : undefined });
 	}, [hasWhy, missed]);
 
 	if (answer.dismissed) {
 		return (
-			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+			<div ref={cardRef} {...{ [WHY_ATTR]: "" }} className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
 				<span className="font-medium">{answer.questionText}</span> — skipped
 			</div>
 		);
@@ -82,6 +82,8 @@ export function AnsweredCard({
 		{/* [&>*:last-child]:mb-0 (owner round, 2026-10-07): the card's own
 		    padding is the bottom rhythm when a row ends the card. */}
 		<div
+			ref={cardRef}
+			{...{ [WHY_ATTR]: "" }}
 			className="rounded-xl border bg-card p-4 text-card-foreground [&>*:last-child]:mb-0"
 			data-testid="answered-card"
 		>
@@ -188,7 +190,7 @@ export function AnsweredCard({
 			{/* Why: open on a miss or a don't-know, folded on a right answer or a guess
 			    (spec 2026-11-28 coherent UX §5.1, §7a). */}
 			{hasWhy && (
-				<div ref={whyRef} className="mt-2" data-testid="tucked-explanation" {...{ [WHY_ATTR]: "" }}>
+				<div className="mt-2" data-testid="tucked-explanation">
 					<Fold label={GLOSSARY.why} testId="why-fold" open={whyOpen} onToggle={() => setWhyOpen(!whyOpen)}>
 						<div className={ROLE.reading}>
 							<ToolContentResponse>{answer.explanation}</ToolContentResponse>
