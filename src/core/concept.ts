@@ -34,6 +34,8 @@ export interface ConceptGraded {
 	target: string;
 	key: string;
 	title: string;
+	/** When the card is due again (ISO), from `learn grade --json`. */
+	next?: string;
 }
 
 export interface ConceptResultDetails {

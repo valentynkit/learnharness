@@ -35,6 +35,8 @@ export interface FlashAnswer {
 	rating: number;
 	recall: string | null;
 	fade: boolean;
+	/** When the card is due again (ISO). */
+	next?: string;
 }
 
 export interface FlashResultDetails {

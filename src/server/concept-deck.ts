@@ -290,8 +290,8 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	if (feedback) args.push(`--feedback=${feedback}`);
 	const r = await runLearn(args);
 	if (!r.ok) return fail(r.error);
-	const { rating, today } = r.json as { rating: number; today?: TodayBlock };
-	const graded: ConceptGraded = { outcome, rating, feedback, miss, target: ctx.target, key: ctx.key, title: ctx.title };
+	const { rating, today, next } = r.json as { rating: number; today?: TodayBlock; next?: string };
+	const graded: ConceptGraded = { outcome, rating, feedback, miss, target: ctx.target, key: ctx.key, title: ctx.title, ...(typeof next === "string" ? { next } : {}) };
 	const patched = patchResult(chatId, toolCallId, (cur) => ({ ...cur, graded }));
 	const noteInput = patched ? conceptNoteInput(patched) : null;
 	if (noteInput) void scheduleNote({ chatId, toolCallId, toolName: CONCEPT_TOOL, ref: { id: d.pose.id }, input: noteInput });

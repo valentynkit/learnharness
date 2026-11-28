@@ -47,6 +47,11 @@
 	--accent: #2a2a2a;
 	--accent-foreground: #e6e6e6;
 	--destructive: oklch(0.704 0.191 22.216);
+	/* Review rating tones (spec 2026-11-28 review reveal): always shown with their word. */
+	--rate-again: var(--destructive);
+	--rate-hard: oklch(0.8 0.15 75);
+	--rate-good: oklch(0.77 0.15 163);
+	--rate-easy: oklch(0.76 0.12 235);
 	--border: #434343;
 	--input: #434343;
 	--ring: #8d8d8d;
@@ -85,6 +90,11 @@
 	--accent: #2a2a2a;
 	--accent-foreground: #e6e6e6;
 	--destructive: oklch(0.704 0.191 22.216);
+	/* Review rating tones (spec 2026-11-28 review reveal): always shown with their word. */
+	--rate-again: var(--destructive);
+	--rate-hard: oklch(0.8 0.15 75);
+	--rate-good: oklch(0.77 0.15 163);
+	--rate-easy: oklch(0.76 0.12 235);
 	--border: #434343;
 	--input: #434343;
 	--ring: #8d8d8d;

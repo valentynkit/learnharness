@@ -1,0 +1,59 @@
+// One reveal card for both Review decks (learning spec 2026-11-28 review reveal).
+import React from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ReviewReveal } from "../components/review-reveal.tsx";
+import { conceptReveal, flashReveal } from "../src/core/reveal-model.ts";
+
+const graded = { outcome: "solved_with_hints", rating: 2, feedback: "Right: base case. Add: an equation.", miss: null, target: "holds before the loop", key: "A loop invariant holds before the loop and after each pass.", title: "Loop invariant", next: "2026-12-01T09:00:00Z" } as const;
+const concept = { pose: { id: "algo.inv", probe: "p" } as never, answer: "base case, induction", conf: 60, secs: 5, hints: 0 as const, failures: 0, graded };
+const item = { token: "t", gist: "g", phrasing: "q", kind: "trap", recall: true, multi: false, options: [{ n: 1, text: "a sorted copy" }, { n: 2, text: "a count table" }], minutes: 1 };
+const answer = (correct: boolean) => ({ correct, recalled: correct, key: ["a count table"], why: "sums pass wrong multiplicities", rebuttal: correct ? null : "a sorted copy costs n log n", title: "Check if Array is Good", rating: correct ? 3 : 1, recall: null, fade: false });
+
+describe("conceptReveal", () => {
+	it("labels the asked part and the grader, and keeps the whole key apart", () => {
+		const m = conceptReveal(concept)!;
+		assert.deepEqual(m.rows.map((r) => r.label), ["Asked about", "What to add"]);
+		assert.equal(m.rows[0]!.text, "holds before the loop");
+		assert.equal(m.wholeIdea, graded.key);
+		assert.equal(m.answer, "base case, induction");
+	});
+	it("shows No idea for a surrendered card", () => {
+		assert.equal(conceptReveal({ ...concept, surrendered: true, answer: "" })!.answer, "No idea");
+	});
+});
+
+describe("flashReveal", () => {
+	it("leads a single-pick miss with the pick and why not", () => {
+		const m = flashReveal({ item, answer: answer(false), picks: [1], dontKnow: false, conf: 90, secs: 3 })!;
+		assert.deepEqual(m.rows.map((r) => r.label), ["Your pick", "Why not", "Key", "Why"]);
+		assert.equal(m.rows[0]!.text, "a sorted copy");
+	});
+	it("has no answer toggle for a choice-only card", () => {
+		assert.equal(flashReveal({ item, answer: answer(true), picks: [2], dontKnow: false, conf: 90, secs: 3 })!.answer, undefined);
+	});
+	it("adds the judge's reason to his words", () => {
+		const m = flashReveal({ item, answer: answer(true), picks: [], dontKnow: false, conf: 90, secs: 3, said: "count each value", recall: "right", recallWhy: "names the count table" })!;
+		assert.equal(m.answer, "count each value (judged right: names the count table)");
+	});
+});
+
+describe("ReviewReveal", () => {
+	const now = new Date(2026, 10, 28, 15, 0);
+	it("shows the rating word with its tone, meaning, back-in and calibration", () => {
+		const html = renderToStaticMarkup(<ReviewReveal model={conceptReveal({ ...concept, conf: 40 })!} now={now} />);
+		assert.match(html, /data-testid="reveal-chip"[^>]*data-tone="hard"[^>]*>Hard</);
+		assert.match(html, /right, with gaps/);
+		assert.match(html, /back in 3 days/);
+		assert.match(html, /you were only 40% sure/);
+		assert.match(html, /Loop invariant/);
+	});
+	it("keeps the toggles closed by default", () => {
+		const html = renderToStaticMarkup(<ReviewReveal model={conceptReveal(concept)!} now={now} />);
+		assert.match(html, /data-testid="reveal-toggle-answer"/);
+		assert.doesNotMatch(html, /base case, induction/);
+	});
+});
