@@ -21,6 +21,7 @@ import { startTodayReview } from "@/components/review-chat";
 import { TodayPanel, useTodayData } from "@/components/today-panel";
 import { ProgressPanel } from "@/components/progress-panel";
 import type { TurnUsage, WeekBlock } from "@/src/core";
+import { chatTitleFor } from "@/src/core";
 
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
@@ -188,7 +189,7 @@ export function Home({
 			// before the learner's first user message, propositions + the
 			// chains among them); the prompt stays the learner's own words.
 			const target = await starterRef.current.start({
-				title: t,
+				...chatTitleFor(t),
 				...(kind === "practice" ? { kind: "practice" } : {}),
 				...(practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong));

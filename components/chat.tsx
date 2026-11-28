@@ -56,7 +56,7 @@ import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
 import { ArrowRightIcon, BookOpenIcon, DumbbellIcon, WaypointsIcon } from "lucide-react";
-import { SESSION_TYPE_LABEL, rememberSessionType } from "@/components/session-type";
+import { rememberSessionType, sessionLabel } from "@/components/session-type";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
@@ -1447,7 +1447,7 @@ export function Chat({
 						className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 					>
 						{kind === "practice" ? <DumbbellIcon className="size-3" /> : <BookOpenIcon className="size-3" />}
-						{(kind === "practice" && quizLabel) || SESSION_TYPE_LABEL[kind === "practice" ? "practice" : "teach"]}
+						{sessionLabel({ kind: kind === "practice" ? "practice" : "teach", review, quiz: quizLabel })}
 					</span>
 					{kind !== "practice" && <PhaseChip phase={phases.at(-1) ?? "probe"} />}
 				</TopBar>

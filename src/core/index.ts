@@ -124,3 +124,4 @@ export * from "./rating.ts";
 export * from "./reveal-model.ts";
 export * from "./glossary.ts";
 export * from "./quiz-run.ts";
+export * from "./chat-title.ts";

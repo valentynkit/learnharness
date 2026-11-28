@@ -77,7 +77,7 @@ export function teachOpening(topic: Pick<TeachTopic, "id" | "title">): string {
 export function teachChatFor(topic: TeachTopic, chats: readonly QueueChat[]): QueueChat | undefined {
 	const prefix = `teach ${topic.id}:`;
 	return chats
-		.filter((c) => c.kind === "teach" && c.title.startsWith(prefix) && (!topic.added || c.createdAt.slice(0, 10) >= topic.added))
+		.filter((c) => c.kind === "teach" && (c.title === topic.title || c.title.startsWith(prefix)) && (!topic.added || c.createdAt.slice(0, 10) >= topic.added))
 		.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 }
 
