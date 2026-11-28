@@ -10,6 +10,9 @@ import { EndMarker, Fold, FooterKeys, KeyHint, Notice, ResultChip, ResultHeader 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
 describe("ResultChip / ResultHeader", () => {
+	it("chip keeps the word's own case inside an uppercase row", () => {
+		assert.match(html(<ResultChip tone="neutral" word="Your guess" />), /normal-case/);
+	});
 	it("chip carries its tone and word", () => {
 		assert.match(html(<ResultChip tone="miss" word="Missed" />), /data-testid="result-chip"[^>]*data-tone="miss"[^>]*>Missed</);
 	});

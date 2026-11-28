@@ -352,3 +352,16 @@ test("loadingNext is true while the next card is being fetched", async () => {
 		assert.equal(h.api.loadingNext, false);
 	} finally { await h.done(); }
 });
+
+test("a queued next gives up when a question or problem arrives with the reply", async () => {
+	const msgs = [pose, result({ conf: 50 })];
+	const question = { role: "assistant", id: "m_q", content: [{ type: "toolCall", id: "call_probe_1", name: "probe", arguments: { question: "Similar?", options: [{ label: "a", value: "a" }, { label: "b", value: "b" }], explanation: "e", correctAnswer: "a" } }], timestamp: 2 } as unknown as LhMessage;
+	const h = harness({ messages: msgs, busy: true });
+	await h.render(msgs, true);
+	try {
+		await act(async () => { h.api.requestNext(); });
+		await h.render([...msgs, question], false);
+		assert.equal(h.posts.filter((p) => p.action === "next").length, 0, "no next behind an unanswered question");
+		assert.equal(h.api.queued, false, "the queue is dropped");
+	} finally { await h.done(); }
+});

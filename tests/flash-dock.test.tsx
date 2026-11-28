@@ -391,6 +391,4 @@ test("the reveal footer says when the next card is coming (spec 2026-11-28 coher
 	setup();
 	const loading = await mount(dock({ pending: null, loadingNext: true, revealed: { toolCallId: ID, details: details() } }));
 	try { assert.match(loading.host.textContent!, /Loading next…/); } finally { await loading.done(); }
-	const queued = await mount(dock({ pending: null, queuedNext: true, revealed: { toolCallId: ID, details: details() } }));
-	try { assert.match(queued.host.textContent!, /Next after the reply…/); } finally { await queued.done(); }
 });

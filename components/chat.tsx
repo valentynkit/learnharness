@@ -2489,7 +2489,6 @@ function DockOverlay({
 									revealed={flash.revealed}
 									onNext={flash.requestNext}
 									loadingNext={flash.loadingNext}
-									queuedNext={flash.queued}
 									onAsk={flash.ask}
 									onEnd={flash.end}
 									review={review}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { firstDeckOf, flashDeckOpen, handoffOf, lastDeckOf, pendingFlashOf, revealedFlashOf, ungradedConceptsOf } from "@/src/core";
+import { activeProblemOf, firstDeckOf, flashDeckOpen, handoffOf, lastDeckOf, pendingFlashOf, pendingQuestionOf, revealedFlashOf, ungradedConceptsOf } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { conceptCall, useConcepts } from "@/components/use-concepts";
 import type { ChatInput, TodayBlock } from "@/src/core";
@@ -142,11 +142,14 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	useEffect(() => {
 		if (!queued) return;
 		if (!deckOpen) return setQueued(false);
+		if (busy || inflight.current) return;
+		// The reply posed something he must answer first: next would be refused, so the queue gives up.
+		if (pendingQuestionOf(nativeMessages as never) || activeProblemOf(nativeMessages as never)) return setQueued(false);
 		// A revealed card is answered, so next is valid behind it; only an unanswered card blocks.
-		if (busy || pending || concepts.owns || inflight.current) return;
+		if (pending || concepts.owns) return;
 		setQueued(false);
 		void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"));
-	}, [queued, busy, deckOpen, pending, revealed, act, released]);
+	}, [queued, busy, deckOpen, pending, revealed, act, released, nativeMessages]);
 
 	/** True when the text was the `flash` command (handled here). */
 	const intercept = useCallback(
