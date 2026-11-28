@@ -166,7 +166,8 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			} else if (state.current.busy) {
 				// Grading: the answer is in, nothing below changes it.
 				return;
-			} else if (e.key === "0") {
+			} else if (e.key === "0" && !(state.current.canOptions && !state.current.hasOptions)) {
+				// Don't know is offered only once the options are out (or there are none).
 				e.preventDefault();
 				state.current.surrender();
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -306,6 +307,8 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 				return;
 			}
 			if (e.key === "Enter" && f.grading) return;
+			// A focused button takes its own Enter (Retry, a flag reason).
+			if (e.key === "Enter" && (e.target as Element | null)?.closest?.("button")) return;
 			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
 			else if (e.key === "k" && f.pastPlan) f.onNext();
 			else if (e.key === "d" && f.sw && f.onSwitch) f.onSwitch();

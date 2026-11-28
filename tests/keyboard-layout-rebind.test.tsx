@@ -88,6 +88,6 @@ describe("keyboard rebind shares layout normalization with dispatch", () => {
 		assert.ok(!host.textContent!.includes("Press keys…"));
 		await click(host, "kbd-rebind-find");
 		await press({ key: "л", code: "KeyK" });
-		assert.deepEqual(loadOverrides(), { find: "л" });
+		assert.deepEqual(loadOverrides(), { find: "k" }, "a bare non-Latin letter records its physical key (phase 6 plan Task 4)");
 	});
 });

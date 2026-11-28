@@ -81,6 +81,7 @@ export function ReadingThinkingField({
 						e.preventDefault();
 						e.stopPropagation();
 						onEscape?.();
+						e.currentTarget.blur();
 						return;
 					}
 					// ENTER OPENS THE WAITING CHECK (owner, keyboard round

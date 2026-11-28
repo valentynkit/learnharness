@@ -433,3 +433,26 @@ test("an answer being graded says Grading and Enter waits; after the pause it sa
 	const b = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: { ...grading, failures: 2 } } }));
 	try { assert.match(b.host.textContent!, /graded at the next Start review/); } finally { await b.done(); }
 });
+
+// Phase 6 plan Task 4.
+test("0 does nothing while Show options is the offered control", async () => {
+	const calls = setup();
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, pose: { ...POSE, hasOptions: true }, posedAt: Date.now() } }));
+	try {
+		assert.ok(host.querySelector('[data-testid="concept-show-options"]'));
+		await key("0");
+		assert.equal(calls.filter((c) => c.body.action === "surrender").length, 0);
+	} finally { await done(); }
+});
+
+test("Enter on a focused Retry button retries, it does not move on", async () => {
+	setup({ retry: { graded: true } });
+	let nexts = 0;
+	const ungraded: ConceptResultDetails = { pose: POSE, answer: "x", conf: 50, secs: 9, hints: 0, failures: 1 };
+	const { host, done } = await mount(dock({ pending: null, onNext: () => nexts++, revealed: { toolCallId: ID, details: ungraded } }));
+	try {
+		const btn = host.querySelector('[data-testid="concept-grader-out"] [data-testid="notice"] button')!;
+		await act(async () => { btn.dispatchEvent(keyEvent("Enter")); });
+		assert.equal(nexts, 0);
+	} finally { await done(); }
+});

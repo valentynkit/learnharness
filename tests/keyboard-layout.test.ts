@@ -40,9 +40,21 @@ describe("eventBinding — non-Latin layouts", () => {
 		assert.equal(eventBinding(press({ key: "k", code: "KeyK", ctrlKey: true })), "mod+k");
 	});
 
-	it("bare non-Latin typing is not a binding to rewrite", () => {
-		assert.equal(eventBinding(press({ key: "л", code: "KeyK" })), "л");
-		assert.equal(eventBinding(press({ key: "Л", code: "KeyK", shiftKey: true })), "л");
+	it("a bare non-Latin letter is its physical key, so bare shortcuts work on any layout (phase 6 plan Task 4)", () => {
+		assert.equal(eventBinding(press({ key: "ц", code: "KeyW" })), "w");
+		assert.equal(actionForBinding(eventBinding(press({ key: "ц", code: "KeyW" }))), "toggle-why");
+		assert.equal(eventBinding(press({ key: "л", code: "KeyK" })), "k");
+	});
+
+	it("Shift on a bare letter is explicit, so Shift+W is not w", () => {
+		assert.equal(eventBinding(press({ key: "W", code: "KeyW", shiftKey: true })), "shift+w");
+		assert.equal(eventBinding(press({ key: "Ц", code: "KeyW", shiftKey: true })), "shift+w");
+		assert.equal(actionForBinding("shift+w"), undefined);
+		assert.equal(eventBinding(press({ key: "?", code: "Slash", shiftKey: true })), "?", "a shifted symbol bakes its shift in");
+	});
+
+	it("a bare ASCII letter still follows key (AZERTY: the A key types q)", () => {
+		assert.equal(eventBinding(press({ key: "q", code: "KeyA" })), "q");
 	});
 
 	it("all current modified-letter defaults survive non-ASCII layout characters", () => {
@@ -66,7 +78,7 @@ describe("eventBinding — non-Latin layouts", () => {
 
 	it("tests the reported character before Unicode lowercasing can expand it", () => {
 		assert.equal(eventBinding(press({ key: "İ", code: "KeyI", ctrlKey: true, shiftKey: true })), "mod+shift+i");
-		assert.equal(eventBinding(press({ key: "İ", code: "KeyI" })), "i\u0307", "bare typing keeps existing case normalization");
+		assert.equal(eventBinding(press({ key: "İ", code: "KeyI" })), "i", "a bare non-ASCII letter is its physical key");
 	});
 
 	it("unmapped codes and named keys keep their existing key meanings", () => {

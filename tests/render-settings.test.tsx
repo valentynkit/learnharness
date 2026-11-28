@@ -323,6 +323,8 @@ describe("KeyboardSection (thin SSR)", () => {
 	it("displayOnly actions list but never offer Rebind", () => {
 		const html = renderToStaticMarkup(<KeyboardSection />);
 		assert.ok(html.includes("Fixed — part of this screen"));
+		// Review keys say where they live (phase 6 plan Task 4).
+		assert.match(html, /data-testid="kbd-row-review-next"[\s\S]*?Fixed — the Review dock/);
 		assert.ok(!html.includes(`data-testid="kbd-rebind-question-next-row"`), "surface keys stay put");
 		// The model-menu entries are GONE entirely (owner, 2026-10-10):
 		// obvious in-field navigation, not settings material.

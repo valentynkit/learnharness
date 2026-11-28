@@ -50,6 +50,13 @@ export type KeyAction =
 	| "review-dont-know"
 	| "review-show-options"
 	| "review-hint"
+	| "review-retry"
+	| "review-pick"
+	| "review-flag-reason"
+	| "confidence-down"
+	| "confidence-up"
+	| "confidence-down-field"
+	| "confidence-up-field"
 	| "open-review";
 
 /** Where the cheat sheet groups an action (display only — dispatch is
@@ -115,6 +122,13 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	{ id: "review-dont-know", label: "Review · Don't know", scope: "chat", binding: "0", displayOnly: true },
 	{ id: "review-show-options", label: "Review · show options (concept cards)", scope: "chat", binding: "o", displayOnly: true },
 	{ id: "review-hint", label: "Review · hint (concept cards)", scope: "chat", binding: "alt+h", displayOnly: true },
+	{ id: "review-retry", label: "Review · retry grading (concept cards)", scope: "chat", binding: "r", displayOnly: true },
+	{ id: "review-pick", label: "Review · pick an option", scope: "chat", binding: "1-4", displayOnly: true },
+	{ id: "review-flag-reason", label: "Review · flag reason (after b)", scope: "chat", binding: "1-4", displayOnly: true },
+	{ id: "confidence-down", label: "Confidence · less sure", scope: "chat", binding: "arrowleft", displayOnly: true },
+	{ id: "confidence-up", label: "Confidence · more sure", scope: "chat", binding: "arrowright", displayOnly: true },
+	{ id: "confidence-down-field", label: "Confidence · less sure, in an answer field", scope: "chat", binding: "alt+arrowleft", displayOnly: true },
+	{ id: "confidence-up-field", label: "Confidence · more sure, in an answer field", scope: "chat", binding: "alt+arrowright", displayOnly: true },
 ];
 
 const STORAGE_KEY = "lh:keymap";
@@ -187,7 +201,12 @@ export function eventBinding(e: KeyboardEvent): string {
 	// "shift+/"), so it returns alone. With a real modifier riding along,
 	// shift is explicit (⌘⇧F = "mod+shift+f"); non-printable keys (Tab,
 	// arrows) always keep their shift (Shift+Tab = "shift+tab").
-	if (e.key.length === 1 && !mod && !e.altKey) return e.key.toLowerCase();
+	if (e.key.length === 1 && !mod && !e.altKey) {
+		// A bare letter on a non-Latin layout is its physical key (ц on KeyW is w), and a
+		// shifted letter says so, so Shift+W is not w; shifted symbols keep their character.
+		const k = physicalLetter(e) ?? e.key.toLowerCase();
+		return e.shiftKey && /^[a-z]$/.test(k) ? `shift+${k}` : k;
+	}
 	const mods: string[] = [];
 	if (mod) mods.push("mod");
 	if (e.altKey) mods.push("alt");
@@ -199,12 +218,22 @@ export function eventBinding(e: KeyboardEvent): string {
  *  letter) falls back to `code` — KeyK → "k", Comma → "," — the only keys the
  *  registry binds by character. */
 function modifiedKey(e: KeyboardEvent): string {
-	const key = e.key.toLowerCase();
-	// Inspect the reported character: lowercasing can expand it (İ → i̇).
-	if (e.key.length !== 1 || e.key <= "\x7f" || !(e.metaKey || e.ctrlKey || e.altKey)) return key;
+	if (!(e.metaKey || e.ctrlKey || e.altKey)) return e.key.toLowerCase();
+	return physicalLetter(e) ?? e.key.toLowerCase();
+}
+
+/** A single non-ASCII character's physical key (KeyK → "k", Comma → ","); null for ASCII,
+ *  named keys and unmapped codes. Tests the reported character, since lowercasing can expand it. */
+function physicalLetter(e: KeyboardEvent): string | null {
+	if (e.key.length !== 1 || e.key <= "\x7f") return null;
 	if (e.code === "Comma") return ",";
 	const letter = /^Key([A-Z])$/.exec(e.code);
-	return letter?.[1] ? letter[1].toLowerCase() : key;
+	return letter?.[1] ? letter[1].toLowerCase() : null;
+}
+
+/** An open dialog, alert or menu: bare-key shortcuts stand down behind it. */
+export function layerOpen(doc: Document): boolean {
+	return !!doc.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]');
 }
 
 /** The window event name a registry action dispatches/answers on —

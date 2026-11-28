@@ -41,6 +41,13 @@ Press **?** outside a text field for the in-app cheat sheet.
 | Review · Don't know | 0 |
 | Review · show options (concept cards) | O |
 | Review · hint (concept cards) | Alt+H |
+| Review · retry grading (concept cards) | R |
+| Review · pick an option | 1-4 |
+| Review · flag reason (after b) | 1-4 |
+| Confidence · less sure | ← |
+| Confidence · more sure | → |
+| Confidence · less sure, in an answer field | Alt+← |
+| Confidence · more sure, in an answer field | Alt+→ |
 <!-- keys:end -->
 
 Surface-specific actions require their surface to be mounted. Bare shortcuts

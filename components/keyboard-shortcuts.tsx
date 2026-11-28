@@ -34,6 +34,7 @@ import {
 	isTypingSurface,
 	kbdEventForAction,
 	KEYBOARD_ACTIONS,
+	layerOpen,
 } from "@/src/core";
 import { isDictationActive } from "@/components/dictation";
 import { useSettingsDialog } from "@/components/settings/settings-dialog.tsx";
@@ -112,6 +113,8 @@ export function KeyboardShortcuts() {
 			// fire (they never type a character). Bare keys — "?" included —
 			// pass through so the field keeps them. Tab already returned above.
 			if (isTypingSurface(e) && !(e.metaKey || e.ctrlKey || e.altKey)) return;
+			// Behind a layer (the cheat sheet, a dialog, a menu) bare keys belong to the layer.
+			if (!(e.metaKey || e.ctrlKey || e.altKey) && (cheatOpen || layerOpen(document))) return;
 
 			// Dispatch: global commands we own run here; surface commands
 			// ride the window event for the mounted surface to catch.
