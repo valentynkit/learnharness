@@ -130,9 +130,7 @@ export function parseItemGrade(text: string, item: Item, traps?: string[]): Item
 	const j = firstJson(text);
 	if (!j || !Array.isArray(j.points) || j.points.length !== item.required.length) return null;
 	if (typeof j.feedback !== "string") return null;
-	if (j.trap !== null && j.trap !== undefined && typeof j.trap !== "string") return null;
-	const cls = j.class;
-	if (cls !== null && cls !== undefined && typeof cls !== "string") return null;
+	const cls = typeof j.class === "string" ? j.class : null;
 	const points: PointGrade[] = [];
 	for (const [i, raw] of j.points.entries()) {
 		const p = raw as { hit?: unknown; note?: unknown } | null;
@@ -142,18 +140,19 @@ export function parseItemGrade(text: string, item: Item, traps?: string[]): Item
 	let trap = typeof j.trap === "string" && j.trap ? j.trap : null;
 	if (trap !== null && traps && !traps.includes(trap)) trap = null;
 	const pointMissed = points.some((p) => !p.hit);
-	const validClass = typeof cls === "string" && MISS_CLASS.test(cls);
+	const validClass = cls !== null && MISS_CLASS.test(cls);
 	if (pointMissed && !validClass) return null;
-	const missClass = pointMissed || trap !== null ? (validClass ? (cls as string) : "discrimination") : null;
+	const missClass = pointMissed || trap !== null ? (validClass ? cls : "discrimination") : null;
 	return { points, trap, missClass, feedback: oneLine(j.feedback).slice(0, 240) };
 }
 
-/** One grade call, retried once; null after two timeouts, engine errors or unparsable replies. */
+/** One grade call; retried once after an engine error or unparsable reply, never after a timeout (the caller's bound has already expired). Null when no grade came back. */
 export async function gradeItem(engine: PiEngine, input: ItemGradeInput, timeoutMs = CONCEPT_TIMEOUT_MS): Promise<ItemGrade | null> {
 	for (let attempt = 0; attempt < 2; attempt++) {
-		const text = await callText(engine, GRADE_ITEM_SYSTEM_PROMPT, itemGradeMessage(input), timeoutMs, "concept-item-grade");
+		const outcome = { timedOut: false };
+		const text = await callText(engine, GRADE_ITEM_SYSTEM_PROMPT, itemGradeMessage(input), timeoutMs, "concept-item-grade", outcome);
 		const grade = text ? parseItemGrade(text, input.item, input.traps) : null;
-		if (grade) return grade;
+		if (grade || outcome.timedOut) return grade;
 	}
 	return null;
 }

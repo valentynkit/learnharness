@@ -199,6 +199,25 @@ describe("gradeItem", () => {
 		assert.equal(await gradeItem(s.engine, { item: base, key: "K", traps: [], answer: "a" }), null);
 		assert.equal(s.calls(), 2);
 	});
+	it("does not retry a timeout", async () => {
+		let n = 0;
+		const engine = {
+			model: {},
+			streamFn: async function* (_m: unknown, _c: unknown, o: { signal: AbortSignal }) {
+				n++;
+				await new Promise((r) => o.signal.addEventListener("abort", r));
+				throw new Error("aborted");
+			},
+		} as never;
+		assert.equal(await gradeItem(engine, { item: base, key: "K", traps: [], answer: "a" }, 20), null);
+		assert.equal(n, 1);
+	});
+	it("treats a non-string trap or class as null", async () => {
+		const r = JSON.stringify({ points: [{ hit: true, note: "a" }, { hit: true, note: "b" }], trap: 5, class: ["x"], feedback: "f" });
+		const g = await gradeItem(engineSaying(r), { item: base, key: "K", traps: ["T1"], answer: "a" });
+		assert.equal(g?.trap, null);
+		assert.equal(g?.missClass, null);
+	});
 	it("keeps a classless known trap as discrimination", async () => {
 		const r = JSON.stringify({ points: [{ hit: true, note: "a" }, { hit: true, note: "b" }], trap: "T1", class: null, feedback: "f" });
 		const g = await gradeItem(engineSaying(r), { item: base, key: "K", traps: ["T1"], answer: "a" });

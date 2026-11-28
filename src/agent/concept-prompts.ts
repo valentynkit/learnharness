@@ -15,9 +15,12 @@ export function firstJson(text: string): Record<string, unknown> | null {
 	}
 }
 
-export async function callText(engine: PiEngine, systemPrompt: string, user: string, timeoutMs: number, tag: string): Promise<string | null> {
+export async function callText(engine: PiEngine, systemPrompt: string, user: string, timeoutMs: number, tag: string, outcome?: { timedOut: boolean }): Promise<string | null> {
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	const timer = setTimeout(() => {
+		if (outcome) outcome.timedOut = true;
+		controller.abort();
+	}, timeoutMs);
 	try {
 		const messages: Message[] = [{ role: "user", content: user, timestamp: Date.now() }];
 		const stream = engine.streamFn(engine.model, normalizeContext({ systemPrompt, messages, tools: [] }), {
