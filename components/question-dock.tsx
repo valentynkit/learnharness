@@ -14,6 +14,9 @@ import { useHasWhy } from "@/components/why-registry";
 import { ROLE } from "@/lib/type-roles";
 import {
 	GLOSSARY,
+	parseRun,
+	quizEyebrow,
+	type QuizRun,
 	buildAnswer,
 	repairMathForDisplay,
 	normalizeQuizType,
@@ -161,6 +164,7 @@ export function QuestionDock({
 					toolName={toolName}
 					toolCallId={toolCallId}
 					input={parsed}
+					quizRun={parseRun(input)}
 					phase={phase}
 					active={expanded}
 					onSubmit={onSubmit}
@@ -258,6 +262,7 @@ function QuestionDockForm({
 	toolName,
 	toolCallId,
 	input,
+	quizRun = null,
 	phase = "probe",
 	active,
 	onSubmit,
@@ -266,7 +271,7 @@ function QuestionDockForm({
 	onEscape,
 	dictationClaim = true,
 	compactionRunning = false,
-}: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
+}: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal"> & { quizRun?: QuizRun | null }) {
 	const kind = toolQuestionKind(toolName);
 	const hasWhy = useHasWhy();
 
@@ -577,7 +582,7 @@ function QuestionDockForm({
 			    long questions short — owner round, 2026-10-05). */}
 			<div data-dock-scroll-area="" data-session-find-root="" className="max-h-[var(--dock-max-h,55dvh)] overflow-y-auto px-4 pt-3">
 				<div className={`mb-1 ${ROLE.eyebrow}`}>
-					{toolName === "probe"
+					{quizRun ? quizEyebrow(quizRun) : toolName === "probe"
 						? "Probe"
 						: toolName === "recall"
 							? "Recall"

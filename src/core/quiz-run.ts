@@ -2,7 +2,7 @@
  *  run's progress and its end line. A run starts at a call whose `run.item` is 1 and holds the
  *  later calls carrying `run` (phase 3 ruling 1). Pure. */
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
-import { CONFIDENT_ERROR_AT } from "./glossary.ts";
+import { CONFIDENT_ERROR_AT, MODE } from "./glossary.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
 import { parseRun } from "./question-core.ts";
 
@@ -105,6 +105,16 @@ export function quizProgress(messages: readonly LhMessage[]): { runId: string; i
 	if (!last) return null;
 	const done = quizItems(messages, "").some((i) => i.runId === last.runId && i.item === i.of);
 	return { runId: last.runId, item: last.item, of: last.of, done };
+}
+
+/** The chat header's label while a run is unfinished (phase 3 ruling 5). */
+export function quizHeaderLabel(progress: { item: number; of: number; done: boolean } | null): string | null {
+	return progress && !progress.done ? quizEyebrow(progress) : null;
+}
+
+/** "Quiz · 3 of 9". */
+export function quizEyebrow(run: { item: number; of: number }): string {
+	return `${MODE.quiz} · ${run.item} of ${run.of}`;
 }
 
 const isConfidentError = (i: QuizItem) => i.verdict === "missed" && i.conf !== null && i.conf >= CONFIDENT_ERROR_AT;

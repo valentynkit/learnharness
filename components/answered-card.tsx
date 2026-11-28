@@ -11,7 +11,7 @@ import { ROLE, resultColor, type ResultTone } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import type { QuestionAnswerData } from "@/src/core";
-import { GLOSSARY, VERDICT, answerForPresentation, calibration, parseAskInput, parseQuizInput } from "@/src/core";
+import { GLOSSARY, VERDICT, answerForPresentation, calibration, parseAskInput, parseQuizInput, parseRun, quizEyebrow } from "@/src/core";
 
 /**
  * Static rendering of an answered question (tool part in `output-available`).
@@ -53,6 +53,7 @@ export function AnsweredCard({
 	}
 
 	const isQuiz = answer.kind === "quiz";
+	const quizRun = parseRun(input);
 	const isExplain = answer.kind === "explain";
 	const selectedIdx = new Set(answer.answers.map((a) => a.index));
 	const correctIdx = new Set(answer.correctIndices ?? []);
@@ -88,9 +89,10 @@ export function AnsweredCard({
 			data-testid="answered-card"
 		>
 			<div className={`mb-1 ${ROLE.eyebrow}`}>
+				{quizRun ? quizEyebrow(quizRun) : null}
 				{/* The tool's OWN name first (owner 2026-10-09): probe-phase
 				    cards label Probe/Recall. No `tool` on old records: kind labels as before. */}
-				{answer.tool === "probe"
+				{quizRun ? null : answer.tool === "probe"
 					? "Probe"
 					: answer.tool === "recall"
 						? "Recall"

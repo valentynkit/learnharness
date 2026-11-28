@@ -22,7 +22,7 @@ import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { Separator } from "@/components/ui/separator";
 import { AnsweredCard } from "@/components/answered-card";
 import { FeedbackNote } from "@/components/feedback-note";
-import { feedbackLayout, reasoningVisible } from "@/src/core";
+import { feedbackLayout, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { artifactRenderers } from "@/components/artifacts";
 import { SubagentSteerCard } from "@/components/artifacts/steer-card";
@@ -485,6 +485,7 @@ export function Chat({
 	// replaces the composer. Computed from the NATIVE record (the fold is
 	// the gate the tools themselves read), not the projected view.
 	const activeProblem = activeProblemOf(nativeMessages);
+	const quizLabel = quizHeaderLabel(quizProgress(nativeMessages));
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
 
@@ -1443,7 +1444,7 @@ export function Chat({
 						className="pointer-events-none flex shrink-0 select-none items-center gap-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"
 					>
 						{kind === "practice" ? <DumbbellIcon className="size-3" /> : <BookOpenIcon className="size-3" />}
-						{SESSION_TYPE_LABEL[kind === "practice" ? "practice" : "teach"]}
+						{(kind === "practice" && quizLabel) || SESSION_TYPE_LABEL[kind === "practice" ? "practice" : "teach"]}
 					</span>
 					{kind !== "practice" && <PhaseChip phase={phases.at(-1) ?? "probe"} />}
 				</TopBar>

@@ -10,7 +10,7 @@ import { PathInput } from "@/components/path-input";
 import { FooterKeys } from "@/components/kit";
 import { ROLE } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
-import { GLOSSARY } from "@/src/core";
+import { GLOSSARY, parseRun, quizEyebrow } from "@/src/core";
 
 /**
  * The practice dock (practice sessions, owner design 2026-10-04): an
@@ -37,7 +37,7 @@ export interface PracticeDockProps {
 	problemCallId: string;
 	/** The pose's arguments — only the statement is the learner's (the
 	 *  mode badge would edge toward announcing the target; dropped). */
-	input: { statement: string };
+	input: { statement: string; run?: unknown };
 	/** Collapse state, owned by the DockOverlay. */
 	expanded: boolean;
 	onExpand: () => void;
@@ -54,6 +54,7 @@ export interface PracticeDockProps {
 
 export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmit, onEscape, compactionRunning = false }: PracticeDockProps) {
 	const [thinking, setThinking] = useState("");
+	const quizRun = parseRun(input);
 	// Ref MIRRORS the field ("nothing gets lost", the question-dock
 	// discipline): a submit resuming after `await finishDictation()` reads
 	// the tail, never a stale closure.
@@ -110,7 +111,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 			    markdown + LaTeX rendered, capped by the measured column
 			    (--dock-max-h; the old fixed 40vh cut long problems short). */}
 			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-4 pt-3 pb-2">
-				<div className={`mb-1 ${ROLE.eyebrow}`}>Problem</div>
+				<div className={`mb-1 ${ROLE.eyebrow}`}>{quizRun ? quizEyebrow(quizRun) : "Problem"}</div>
 				<div data-testid="practice-statement" className={ROLE.reading}>
 					<ToolContentResponse>{input.statement}</ToolContentResponse>
 				</div>

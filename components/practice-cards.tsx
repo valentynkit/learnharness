@@ -3,7 +3,7 @@
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Fold, ResultHeader } from "@/components/kit";
 import { ROLE } from "@/lib/type-roles";
-import { GLOSSARY, VERDICT, type ArtifactPartProps } from "@/src/core";
+import { GLOSSARY, VERDICT, parseRun, quizEyebrow, type ArtifactPartProps } from "@/src/core";
 
 /**
  * The practice transcript cards (practice sessions, owner design
@@ -58,9 +58,10 @@ export function ProblemCard({ part }: ArtifactPartProps) {
 	// renders — only the call's statement.
 	const input = (part.input ?? {}) as { statement?: string };
 	const statement = typeof input.statement === "string" ? input.statement : "";
+	const run = parseRun(part.input);
 	return (
 		<div data-testid="problem-card" className="lh-card-enter my-1 rounded-xl border bg-card p-4">
-			<div className={`mb-1 ${ROLE.eyebrow}`}>Problem</div>
+			<div className={`mb-1 ${ROLE.eyebrow}`}>{run ? quizEyebrow(run) : "Problem"}</div>
 			<div className={ROLE.reading}>
 				<ToolContentResponse>{statement}</ToolContentResponse>
 			</div>
@@ -93,13 +94,17 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 		);
 	}
 
-	const v = OUTCOME_VERDICT[outcome];
+	const v = Object.hasOwn(OUTCOME_VERDICT, outcome) ? OUTCOME_VERDICT[outcome] : undefined;
+	const run = parseRun(part.problemInput);
+	const missClass = typeof (input as { missClass?: unknown }).missClass === "string" ? (input as { missClass: string }).missClass : "";
 	return (
 		<div data-testid="conclude-card" className="lh-card-enter relative my-1 rounded-xl border bg-card p-4">
-			<div className={`mb-1 ${ROLE.eyebrow}`}>Concluded</div>
+			<div className={`mb-1 ${ROLE.eyebrow}`}>{run ? quizEyebrow(run) : "Concluded"}</div>
 			{v && (
 				<div className="mb-2">
 					<ResultHeader chip={VERDICT[v]} />
+					{/* A quiz item's miss class, visible (spec 2026-11-28 coherent UX §5.2). */}
+					{run && missClass && <div className={`mt-1 ${ROLE.chrome}`}>Miss: {missClass}</div>}
 				</div>
 			)}
 			{verdict.length > 0 && (
