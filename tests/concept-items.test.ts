@@ -61,6 +61,18 @@ describe("scriptExact", () => {
 		assert.equal(scriptExact(pr("2"), "Two"), true);
 		assert.equal(scriptExact(pr("panics"), "It PANICS."), true);
 		assert.equal(scriptExact(pr("true"), "false"), false);
+		assert.equal(scriptExact(pr("false"), "false"), true);
+		assert.equal(scriptExact(pr("panics"), "it panics"), true);
+	});
+	it("a negated single word is undecided, numbers are not affected", () => {
+		const pr = (exact: string) => ({ ...base, format: "predict" as const, exact });
+		assert.equal(scriptExact(pr("true"), "it's not true"), null);
+		assert.equal(scriptExact(pr("panics"), "it never panics"), null);
+		assert.equal(scriptExact(pr("panics"), "it doesn't panic, no panics"), null);
+		assert.equal(scriptExact(pr("false"), "not false"), null);
+		assert.equal(scriptExact(pr("true"), "not true, it is true"), true);
+		assert.equal(scriptExact(pr("3"), "not 3 but 3"), true);
+		assert.equal(scriptExact(pr("3"), "no 3"), true);
 	});
 	it("pick compares the chosen option", () => {
 		const pick = { ...base, format: "pick" as const, exact: "O(n^2)", options: ["O(n)", "O(n^2)", "O(1)"] };

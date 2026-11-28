@@ -80,7 +80,7 @@ const normalise = (s: string) => {
 
 /**
  * pick: the chosen option text equals `exact`. predict: decided only when the normalised `exact` is one token (a number, digits joined by a comma or dot staying one token, or one word):
- * then true when the answer holds that token whole, false when not. A multi-token exact (a list, anything bracketed, O(...), a phrase) is undecided: null.
+ * then true when the answer holds that token whole, false when not, null when every occurrence follows not, never or no (a non-numeric word only). A multi-token exact (a list, anything bracketed, O(...), a phrase) is undecided: null.
  */
 export function scriptExact(item: Item, answer: string): boolean | null {
 	if (item.exact === null) return false;
@@ -89,7 +89,12 @@ export function scriptExact(item: Item, answer: string): boolean | null {
 	if (!want) return false;
 	if (item.format === "pick") return got === want;
 	if (want.includes(" ") || /[[\](){}]/.test(item.exact)) return null;
-	return got.split(" ").some((w) => w.replace(/[.!?;:]+$/, "") === want);
+	const words = got.split(" ").map((w) => w.replace(/[.!?;:]+$/, ""));
+	const at = words.flatMap((w, i) => (w === want ? [i] : []));
+	if (at.length === 0) return false;
+	// A word under negation ("not true", "never panics") is for the model to read; numbers are not.
+	const negated = (i: number) => /[a-z]/.test(want) && ["not", "never", "no"].includes(words[i - 1] ?? "");
+	return at.some((i) => !negated(i)) ? true : null;
 }
 
 /** exactOk is the verdict on the exact part (pick, predict): the script's, or the model's point 0 when the script did not decide yes; null for model formats. */
