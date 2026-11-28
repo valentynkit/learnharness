@@ -224,7 +224,7 @@ describe("/api/concepts", () => {
 		assert.equal(calls.grade, 1);
 		const line = gradeLine();
 		assert.match(line, /--outcome solved_with_hints/);
-		assert.match(line, /--grader app:sonnet:g4/);
+		assert.match(line, /--grader app:sonnet:g5/);
 		assert.match(line, /--miss=structural: min picks the smaller/);
 	});
 
@@ -268,7 +268,7 @@ describe("/api/concepts", () => {
 		const line = gradeLine();
 		assert.match(line, /--json --outcome solved --hints 0 --conf 50 --secs 40 --cue near --mode recall/);
 		assert.match(line, /--probe=Which wall moves for a\.one-1/);
-		assert.match(line, /--grader app:sonnet:g4/);
+		assert.match(line, /--grader app:sonnet:g5/);
 		assert.match(line, /--iid a\.one-1 --format explain/);
 		assert.match(line, /--answer=--starts with a dash/);
 		assert.match(line, /--feedback=Right/);

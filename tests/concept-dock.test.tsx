@@ -263,7 +263,8 @@ test("reveal lists points with words", async () => {
 		await clickEl(host.querySelector('[data-testid="reveal-toggle-idea"]')!);
 		assert.match(host.textContent!, /Key line.*Index zero is the head/);
 		await clickEl(host.querySelector('[data-testid="reveal-toggle-words"]')!);
-		assert.match(host.textContent!, /the first one/);
+		assert.match(host.textContent!, /Your words.*the first one/);
+		assert.doesNotMatch(host.textContent!, /His words/);
 	} finally { await done(); }
 });
 

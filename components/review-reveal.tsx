@@ -68,7 +68,7 @@ export function ReviewReveal({ model, now = new Date(), noteOpen, onToggleNote }
 					<div className="flex flex-wrap gap-x-4 font-ui text-xs text-muted-foreground">
 						{model.answer && toggle("answer", answerOpen, () => setAnswerOpen((v) => !v), "Your answer")}
 						{model.keyWhy && toggle("idea", ideaOpen, () => setIdeaOpen((v) => !v), `${GLOSSARY.key} and ${GLOSSARY.why.toLowerCase()}`)}
-						{model.hisWords && toggle("words", wordsOpen, () => setWordsOpen((v) => !v), "His words")}
+						{model.hisWords && toggle("words", wordsOpen, () => setWordsOpen((v) => !v), "Your words")}
 						{model.wholeIdea && toggle("idea", ideaOpen, () => setIdeaOpen((v) => !v), "Whole idea")}
 						{model.note && toggle("note", noteShown, toggleNote, "Note")}
 					</div>

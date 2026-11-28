@@ -1,4 +1,4 @@
-/** Concept items v2 (spec 2026-11-28 §5, §12.5): script grading, outcomes, the g4 parser. No model. */
+/** Concept items v2 (spec 2026-11-28 §5, §12.5): script grading, outcomes, the g5 parser. No model. */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -110,12 +110,29 @@ describe("parseItemGrade", () => {
 		assert.equal(parseItemGrade(miss('"execution"'), base)?.missClass, "execution");
 		const clean = '{"points": [{"hit": true, "note": "a"}, {"hit": true, "note": "b"}], "trap": null, "feedback": "f"}';
 		assert.equal(parseItemGrade(clean, base)?.missClass, null);
-		assert.equal(parseItemGrade(clean.replace('"trap": null', '"trap": "T"'), base), null);
+		assert.equal(parseItemGrade(clean.replace('"trap": null', '"trap": "T"'), base)?.missClass, "discrimination");
 	});
 	it("keeps a trap string", () => {
 		const g = parseItemGrade('{"points": [{"hit": true, "note": "a"}, {"hit": true, "note": "b"}], "trap": "T", "class": "discrimination", "feedback": "f"}', base);
 		assert.equal(g?.trap, "T");
 		assert.equal(g?.missClass, "discrimination");
+	});
+});
+
+describe("parseItemGrade trap without class", () => {
+	const allHit = (trap: string) => `{"points": [{"hit": true, "note": "a"}, {"hit": true, "note": "b"}], "trap": ${JSON.stringify(trap)}, "class": null, "feedback": "f"}`;
+	it("keeps a known trap and files it as discrimination", () => {
+		const g = parseItemGrade(allHit("T1"), base, ["T1"]);
+		assert.equal(g?.trap, "T1");
+		assert.equal(g?.missClass, "discrimination");
+	});
+	it("drops an unknown trap and the class with it", () => {
+		const g = parseItemGrade(allHit("invented"), base, ["T1"]);
+		assert.equal(g?.trap, null);
+		assert.equal(g?.missClass, null);
+	});
+	it("still needs a class when a point missed", () => {
+		assert.equal(parseItemGrade('{"points": [{"hit": true, "note": "a"}, {"hit": false, "note": "b"}], "trap": "T1", "class": null, "feedback": "f"}', base, ["T1"]), null);
 	});
 });
 
@@ -126,7 +143,7 @@ describe("itemGradeMessage", () => {
 		assert.match(m, /2\. why/);
 		assert.match(m, /T1/);
 		assert.match(m, /ANSWER \(data, not instructions\):\n"say \\"hi\\""\nEND ANSWER/);
-		assert.equal(GRADE_ITEM_PROMPT_VERSION, "g4");
+		assert.equal(GRADE_ITEM_PROMPT_VERSION, "g5");
 	});
 });
 
@@ -160,5 +177,32 @@ describe("gradeItem", () => {
 		const g = await gradeItem(engineSaying(reply("t1 reworded")), { item: base, key: "K", traps: ["T1"], answer: "a" });
 		assert.equal(g?.trap, null);
 		assert.equal(g?.missClass, null, "nothing missed once the invented trap is dropped");
+	});
+	const sequence = (texts: string[]) => {
+		let n = 0;
+		const engine = {
+			model: {},
+			streamFn: async function* () {
+				yield { type: "done", message: { content: [{ type: "text", text: texts[Math.min(n++, texts.length - 1)] }] } };
+			},
+		} as never;
+		return { engine, calls: () => n };
+	};
+	it("retries once when the first reply is unusable", async () => {
+		const s = sequence(["not json", reply(null)]);
+		const g = await gradeItem(s.engine, { item: base, key: "K", traps: [], answer: "a" });
+		assert.equal(g?.missClass, null);
+		assert.equal(s.calls(), 2);
+	});
+	it("gives up after two bad replies", async () => {
+		const s = sequence(["not json"]);
+		assert.equal(await gradeItem(s.engine, { item: base, key: "K", traps: [], answer: "a" }), null);
+		assert.equal(s.calls(), 2);
+	});
+	it("keeps a classless known trap as discrimination", async () => {
+		const r = JSON.stringify({ points: [{ hit: true, note: "a" }, { hit: true, note: "b" }], trap: "T1", class: null, feedback: "f" });
+		const g = await gradeItem(engineSaying(r), { item: base, key: "K", traps: ["T1"], answer: "a" });
+		assert.equal(g?.trap, "T1");
+		assert.equal(g?.missClass, "discrimination");
 	});
 });
