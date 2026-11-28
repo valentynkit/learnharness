@@ -2487,7 +2487,9 @@ function DockOverlay({
 									chatId={chatId}
 									pending={flash.pending}
 									revealed={flash.revealed}
-									onNext={flash.next}
+									onNext={flash.requestNext}
+									loadingNext={flash.loadingNext}
+									queuedNext={flash.queued}
 									onAsk={flash.ask}
 									onEnd={flash.end}
 									review={review}

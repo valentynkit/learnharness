@@ -64,13 +64,16 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		inflight.current = false;
 		setTick((t) => t + 1);
 	}, []);
+	const [loadingNext, setLoadingNext] = useState(false);
 	const act = useCallback(
 		async (action: "next" | "end") => {
 			if (inflight.current) return;
 			inflight.current = true;
+			if (action === "next") setLoadingNext(true);
 			try {
 				setNotice((await call({ chatId, action })) ?? "");
 			} finally {
+				setLoadingNext(false);
 				release();
 			}
 		},
@@ -139,7 +142,8 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	useEffect(() => {
 		if (!queued) return;
 		if (!deckOpen) return setQueued(false);
-		if (busy || pending || revealed || concepts.owns || inflight.current) return;
+		// A revealed card is answered, so next is valid behind it; only an unanswered card blocks.
+		if (busy || pending || concepts.owns || inflight.current) return;
 		setQueued(false);
 		void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"));
 	}, [queued, busy, deckOpen, pending, revealed, act, released]);
@@ -175,6 +179,8 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		todayError,
 		setToday,
 		queued,
+		/** A next card is being fetched. */
+		loadingNext,
 		/** Enter on an open deck: next now, or after the running turn's reply. */
 		requestNext: () => (busy ? setQueued(true) : void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"))),
 		next: () => act("next"),

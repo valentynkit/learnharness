@@ -24,6 +24,10 @@ export interface FlashDockProps {
 	conceptsEnabled?: boolean;
 	/** Enter at the hand-off: start the next deck, or finish the Review. */
 	onHandoff?(): void;
+	/** The next card is being fetched. */
+	loadingNext?: boolean;
+	/** Enter was pressed while a reply runs; next follows it. */
+	queuedNext?: boolean;
 }
 
 const JUDGE_OUT = "grader unavailable";
@@ -368,7 +372,7 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 	);
 }
 
-function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, conceptsEnabled = CONCEPTS_ENABLED, onHandoff }: FlashDockProps & { revealed: NonNullable<FlashDockProps["revealed"]> }) {
+function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, conceptsEnabled = CONCEPTS_ENABLED, onHandoff, loadingNext, queuedNext }: FlashDockProps & { revealed: NonNullable<FlashDockProps["revealed"]> }) {
 	const { toolCallId, details } = revealed;
 	const { item, answer } = details;
 	const [noting, setNoting] = useState(false);
@@ -439,6 +443,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 			)}
 			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 			{handoff && today && <ReviewHandoff today={today} conceptsEnabled={conceptsEnabled} />}
+			{(loadingNext || queuedNext) && <p data-testid="flash-next-status" className="font-ui text-xs text-muted-foreground">{loadingNext ? "Loading next…" : "Next after the reply…"}</p>}
 			<div className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="flash-footer">
 				{!handoff && <span><span className={keyChip}>Enter</span> next</span>}
 				{!hideExplain && <span><span className={keyChip}>e</span> explain</span>}

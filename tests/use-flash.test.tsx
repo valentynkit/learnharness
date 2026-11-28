@@ -326,3 +326,29 @@ test("no autoStart, no start", async () => {
 		assert.deepEqual(h.posts, []);
 	} finally { await h.done(); }
 });
+
+test("Enter on a revealed card during a reply waits, then sends one next (spec 2026-11-28 coherent UX §5.4)", async () => {
+	const msgs = [pose, result({ conf: 50 })];
+	const h = harness({ messages: msgs, busy: true });
+	await h.render(msgs, true);
+	try {
+		await act(async () => { h.api.requestNext(); });
+		assert.equal(h.posts.filter((p) => p.action === "next").length, 0, "nothing sent while the reply runs");
+		await h.render(msgs, false);
+		assert.equal(h.posts.filter((p) => p.action === "next").length, 1, "one next once the reply ends");
+	} finally { await h.done(); }
+});
+
+test("loadingNext is true while the next card is being fetched", async () => {
+	const msgs = [pose, result({ conf: 50 })];
+	const h = harness({ messages: msgs });
+	await h.render(msgs);
+	try {
+		const open = h.holdFetch();
+		let pending!: Promise<void>;
+		await act(async () => { pending = h.api.next(); });
+		assert.equal(h.api.loadingNext, true);
+		await act(async () => { open(); await pending; });
+		assert.equal(h.api.loadingNext, false);
+	} finally { await h.done(); }
+});

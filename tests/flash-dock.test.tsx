@@ -386,3 +386,11 @@ test("a keyword fallback verdict records that the grader was unavailable", async
 		assert.equal(calls2.find((c) => c.action === "answer")!.recallWhy, "grader unavailable");
 	} finally { await m.done(); }
 });
+
+test("the reveal footer says when the next card is coming (spec 2026-11-28 coherent UX §5.4)", async () => {
+	setup();
+	const loading = await mount(dock({ pending: null, loadingNext: true, revealed: { toolCallId: ID, details: details() } }));
+	try { assert.match(loading.host.textContent!, /Loading next…/); } finally { await loading.done(); }
+	const queued = await mount(dock({ pending: null, queuedNext: true, revealed: { toolCallId: ID, details: details() } }));
+	try { assert.match(queued.host.textContent!, /Next after the reply…/); } finally { await queued.done(); }
+});
