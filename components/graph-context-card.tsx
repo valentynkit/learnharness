@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronRightIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Fold } from "@/components/kit";
+import { plural } from "@/src/core";
 
 /**
  * The graph-context card (owner, 2026-10-04): the session's map pick —
@@ -21,25 +20,11 @@ export interface GraphContextData {
 }
 
 export function GraphContextCard({ data }: { data: GraphContextData }) {
-	const [open, setOpen] = useState(false);
 	const { propositions = [], chains = [] } = data ?? {};
-	const noun = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+	const label = `Graph context · ${plural(propositions.length, "proposition")}${chains.length > 0 ? ` · ${plural(chains.length, "chain")}` : ""}`;
 	return (
-		<div data-testid="graph-context-card" className="my-1">
-			<button
-				type="button"
-				data-testid="graph-context-toggle"
-				onClick={() => setOpen((v) => !v)}
-				className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
-			>
-				<ChevronRightIcon aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
-				<span className="font-medium">Graph context</span>
-				<span className="min-w-0 flex-1 truncate">
-					{noun(propositions.length, "proposition", "propositions")}
-					{chains.length > 0 ? ` · ${noun(chains.length, "chain", "chains")}` : ""}
-				</span>
-			</button>
-			{open && (
+		<div className="my-1">
+			<Fold label={label} testId="graph-context-card" triggerTestId="graph-context-toggle">
 				<div data-testid="graph-context-body" className="mt-1 space-y-1 rounded-lg border border-dashed border-border/70 px-4 py-3 text-xs">
 					{propositions.map((p) => (
 						<div key={p.id} data-testid={`graph-context-prop-${p.id}`} className="leading-relaxed">
@@ -57,7 +42,7 @@ export function GraphContextCard({ data }: { data: GraphContextData }) {
 						</div>
 					)}
 				</div>
-			)}
+			</Fold>
 		</div>
 	);
 }

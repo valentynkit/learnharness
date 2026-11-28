@@ -142,7 +142,9 @@ test("the end-of-plan line offers finish and more concepts; k asks for the next 
 	const { host, done } = await mount(dock({ pending: null, review: true, today, onNext: () => nexts++, onHandoff: () => handoffs++, revealed: { toolCallId: ID, details: graded() } }));
 	try {
 		assert.match(host.querySelector('[data-testid="concepts-handoff"]')!.textContent!, /Concept cards 4 done in 10 min/);
-		assert.match(host.textContent!, /Enter finish · k more concept cards · q stop/);
+		// The shared footer keys (spec 2026-11-28 coherent UX §4.6).
+		const keys = host.querySelector('[data-testid="concepts-handoff"] [data-testid="footer-keys"]')!.textContent!;
+		assert.equal(keys, "Enter finishk more concept cardsq stop");
 		await key("k");
 		await key("Enter");
 		assert.deepEqual([nexts, handoffs], [1, 1]);

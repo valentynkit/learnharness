@@ -2,6 +2,7 @@
 
 import type { DeckBlock, Remember, TodayBlock } from "./contracts/review.ts";
 import { minutesOf } from "./format.ts";
+import { MODE } from "./glossary.ts";
 
 
 export interface Handoff {
@@ -51,9 +52,15 @@ export function summaryOf(today: TodayBlock): ReviewSummary {
 
 /** The end of Review: one line per deck worked, at most one `Remember:` line. */
 export function reviewEndLines(s: ReviewSummary): string[] {
-	const parts = ["Review done"];
-	if (s.problems.done > 0) parts.push(`Problem cards ${s.problems.done} · ${s.problems.recalled} from memory`);
-	if (s.concepts.done > 0) parts.push(`Concept cards ${s.concepts.done} · ${s.concepts.recalled} from memory`);
+	const [first, ...rest] = reviewEndBody(s);
+	return [`${MODE.review} done · ${first}`, ...rest];
+}
+
+/** The end lines without the "Review done" prefix, for the shared end marker that adds it. */
+export function reviewEndBody(s: ReviewSummary): string[] {
+	const parts: string[] = [];
+	if (s.problems.done > 0) parts.push(`${MODE.problemCards} ${s.problems.done} · ${s.problems.recalled} from memory`);
+	if (s.concepts.done > 0) parts.push(`${MODE.conceptCards} ${s.concepts.done} · ${s.concepts.recalled} from memory`);
 	parts.push(`${minutesOf(s.secs)} min`);
 	const lines = [parts.join(" · ")];
 	if (s.remember) lines.push(`Remember: ${s.remember.title} · you said ${s.remember.conf} · ${s.remember.key}`);

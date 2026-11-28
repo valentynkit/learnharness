@@ -54,6 +54,14 @@
 	--result-miss: #e0645c;
 	--result-easy: oklch(0.76 0.12 235);
 	--result-neutral: var(--muted-foreground);
+	/* The confidence ramp, 0 / 30 / 50 / 70 / 90 / 100, and the rail's base. */
+	--conf-0: #ef4444;
+	--conf-1: #f97316;
+	--conf-2: #eab308;
+	--conf-3: #84cc16;
+	--conf-4: #22c55e;
+	--conf-5: #10b981;
+	--conf-base: #141414;
 	--error: var(--destructive);
 	--border: #434343;
 	--input: #434343;
@@ -100,6 +108,14 @@
 	--result-miss: #e0645c;
 	--result-easy: oklch(0.76 0.12 235);
 	--result-neutral: var(--muted-foreground);
+	/* The confidence ramp, 0 / 30 / 50 / 70 / 90 / 100, and the rail's base. */
+	--conf-0: #ef4444;
+	--conf-1: #f97316;
+	--conf-2: #eab308;
+	--conf-3: #84cc16;
+	--conf-4: #22c55e;
+	--conf-5: #10b981;
+	--conf-base: #141414;
 	--error: var(--destructive);
 	--border: #434343;
 	--input: #434343;

@@ -22,8 +22,8 @@ import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { Separator } from "@/components/ui/separator";
 import { AnsweredCard } from "@/components/answered-card";
 import { FeedbackNote } from "@/components/feedback-note";
-import { MODE, feedbackLayout, learnEndViewId, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
-import { EndMarker } from "@/components/kit";
+import { GLOSSARY, MODE, feedbackLayout, learnEndViewId, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
+import { EndMarker, Notice } from "@/components/kit";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { artifactRenderers } from "@/components/artifacts";
 import { SubagentSteerCard } from "@/components/artifacts/steer-card";
@@ -81,7 +81,6 @@ import {
 	type CompactionDividerData,
 } from "@/components/compaction-divider";
 import { CoverageRing } from "@/components/extraction-coverage";
-import { Button } from "@/components/ui/button";
 import {
 	activeProblemOf,
 	pendingQuestionOf,
@@ -1750,17 +1749,16 @@ export function Chat({
 									</Shimmer>
 								</span>
 							)}
-							{openingError && <p role="alert" className="text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
-							{flash.notice && <p role="alert" data-testid="flash-notice" className="text-sm text-destructive">{flash.notice}</p>}
+							{openingError && <Notice level="error" text={OPENING_PROMPT_FAILURE} />}
+							{flash.notice && (
+								<div data-testid="flash-notice">
+									<Notice level="warn" text={flash.notice} />
+								</div>
+							)}
 							{flash.queued && <p data-testid="flash-queued" className="font-ui text-xs text-muted-foreground">next after reply</p>}
 							{error && (
-								<div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm">
-									<span>Something went wrong: {error.message}</span>
-									{retryable && (
-										<Button variant="outline" size="xs" data-testid="retry-failed-turn" onClick={retryFailedTurn}>
-											Retry
-										</Button>
-									)}
+								<div data-testid="turn-error">
+									<Notice level="error" text={`Something went wrong: ${error.message}`} action={retryable ? { label: GLOSSARY.retry, onClick: retryFailedTurn, testId: "retry-failed-turn" } : undefined} />
 								</div>
 							)}
 						</div>

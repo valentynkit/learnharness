@@ -266,7 +266,7 @@ describe("GraphContextCard", () => {
 		const html = renderToStaticMarkup(
 			<GraphContextCard data={{ propositions: [{ id: "n1", name: "A", statement: "S." }], chains: [] }} />,
 		);
-		assert.ok(html.includes("1 proposition</span>"));
+		assert.ok(html.includes("Graph context · 1 proposition<"), "the Fold label (spec 2026-11-28 coherent UX §4.4)");
 		assert.ok(!html.includes("chain"));
 	});
 

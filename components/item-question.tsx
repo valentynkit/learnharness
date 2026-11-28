@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { ROLE } from "@/lib/type-roles";
+import { cn } from "@/lib/utils";
 import { GLOSSARY } from "@/src/core";
 
 /** The question layout every graded item shares, quiz checks and concept cards alike (spec
@@ -52,7 +53,7 @@ export function ItemQuestion({
 				</div>
 			)}
 			{give && give.length > 0 && (
-				<p data-testid="concept-give" className={`${ROLE.label} text-sm`}>
+				<p data-testid="concept-give" className={cn(ROLE.label, "text-sm")}>
 					{GLOSSARY.give}: {give.join(" · ")}
 				</p>
 			)}

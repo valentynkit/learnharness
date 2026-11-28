@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { createPortal } from "react-dom";
 import { ChevronDownIcon, ChevronRightIcon, GripVerticalIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Fold, Notice } from "@/components/kit";
 import {
 	EvidenceList,
 	READ_ONLY,
@@ -369,9 +370,9 @@ function OverlayBody({ topics, done, chats = [], today = "", write, initialTab =
 
 			{readOnly && <p className="px-4 pt-2 font-ui text-[11px] text-muted-foreground">Editing needs the app started with learn app</p>}
 			{error && (
-				<p role="alert" className="px-4 pt-2 font-ui text-xs text-red-400">
-					{error}
-				</p>
+				<div className="px-4 pt-2">
+					<Notice level="error" text={error} />
+				</div>
 			)}
 
 			<div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -383,16 +384,9 @@ function OverlayBody({ topics, done, chats = [], today = "", write, initialTab =
 							{live.length > 0 && <ol className="overflow-hidden rounded-xl border bg-card/85">{live.map(renderRow)}</ol>}
 							{stale.length > 0 && (
 								<div>
-									<button
-										type="button"
-										aria-expanded={staleShown}
-										onClick={() => setStaleOpen(!staleOpen)}
-										className={cn("flex items-center gap-1.5 rounded-md px-1 py-1 font-ui text-xs text-muted-foreground hover:text-foreground", focusRing)}
-									>
-										{staleShown ? <ChevronDownIcon aria-hidden="true" className="size-3.5" /> : <ChevronRightIcon aria-hidden="true" className="size-3.5" />}
-										Stale (no new evidence for 4 weeks) · {stale.length}
-									</button>
-									{staleShown && <ol className="mt-1 overflow-hidden rounded-xl border bg-card/85">{stale.map(renderRow)}</ol>}
+									<Fold label={`Stale (no new evidence for 4 weeks) · ${stale.length}`} open={staleShown} onToggle={() => setStaleOpen(!staleOpen)} testId="stale-fold">
+										<ol className="overflow-hidden rounded-xl border bg-card/85">{stale.map(renderRow)}</ol>
+									</Fold>
 								</div>
 							)}
 						</div>

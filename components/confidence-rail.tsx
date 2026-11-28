@@ -15,27 +15,20 @@ import { CONFIDENCE_STOPS } from "@/src/core";
  * disc per side) so the dock's 0/100 stops sit flush at the very ends.
  * The static card has no thumb, but keeps the identical shape.
  *
- * Stack law: #141414 base (the darker main background), SOLID stop ticks
+ * Stack law: --conf-base (the darker main background), SOLID stop ticks
  * as background layers UNDER the fill, and the fill itself TRANSPARENT
  * past the value — so ticks show only on the empty side, never over the
  * color. Ticks skip 0 and 100 (the rail's ends already say those).
  */
 
-/** The six-step ramp (owner ruling): 0 red → 100 emerald, indexed by stop. */
-export const CONFIDENCE_COLORS: readonly string[] = [
-	"#ef4444", // 0
-	"#f97316", // 30
-	"#eab308", // 50
-	"#84cc16", // 70
-	"#22c55e", // 90
-	"#10b981", // 100
-];
+/** The six-step ramp (owner ruling): 0 red → 100 emerald, indexed by stop; values in globals.css. */
+export const CONFIDENCE_COLORS: readonly string[] = [0, 1, 2, 3, 4, 5].map((i) => `var(--conf-${i})`);
 
 /** The rail's paint for a stop value (0–100). */
 export function confidenceRailStyle(value: number): CSSProperties {
 	const color = CONFIDENCE_COLORS[CONFIDENCE_STOPS.indexOf(value)] ?? CONFIDENCE_COLORS[2]!;
 	return {
-		backgroundColor: "#141414",
+		backgroundColor: "var(--conf-base)",
 		backgroundImage: [
 			`linear-gradient(90deg, ${color} 0%, ${color} ${value}%, transparent ${value}%, transparent 100%)`,
 			...[30, 50, 70, 90].map(

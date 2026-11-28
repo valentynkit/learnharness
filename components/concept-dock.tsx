@@ -3,9 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ReviewReveal } from "@/components/review-reveal";
 import { ItemQuestion } from "@/components/item-question";
-import { FooterKeys, Notice } from "@/components/kit";
+import { ConfidenceControl, FooterKeys, Key, Notice } from "@/components/kit";
 import { ROLE, resultColor } from "@/lib/type-roles";
-import { cn } from "@/lib/utils";
 import {
 	CONFIDENCE_STOPS,
 	GLOSSARY,
@@ -20,7 +19,7 @@ import {
 	type ConceptResultDetails,
 	type TodayBlock,
 } from "@/src/core";
-import { ConfidenceSlider, keyChip, typingTarget } from "@/components/flash-dock";
+import { typingTarget } from "@/components/flash-dock";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { conceptCall } from "@/components/use-concepts";
 
@@ -194,12 +193,12 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 				questionTestId="concept-probe"
 				plain
 			/>
-			{hint && <p data-testid="concept-hint-text" className={ROLE.reading}>Hint: {hint}</p>}
+			{hint && <p data-testid="concept-hint-text" className={ROLE.reading}>{GLOSSARY.hint}: {hint}</p>}
 			{options ? (
 				<div ref={optionsBox} className="flex flex-col gap-2" data-testid="concept-options">
 					{options.map((o, i) => (
 						<button key={i} type="button" data-testid="concept-option" disabled={busy} onClick={() => pickOption(i)} className={`flex items-baseline gap-2 rounded-lg border bg-background px-3 py-2 text-left hover:bg-muted ${ROLE.reading}`}>
-							<span className={keyChip}>{i + 1}</span>
+							<Key k={i + 1} />
 							{o}
 						</button>
 					))}
@@ -213,7 +212,7 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 					}}
 					disabled={busy}
 					rows={4}
-					placeholder="Answer in your words. Enter checks, Shift+Enter new line, Alt+H hint, Alt+arrows confidence"
+					placeholder="Answer in your words."
 					data-testid="concept-answer"
 					onChange={(e) => writeDraft(toolCallId, e.target.value)}
 					onKeyDown={(e) => {
@@ -228,30 +227,30 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 					className={`min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring ${ROLE.hisWords}`}
 				/>
 			)}
-			<ConfidenceSlider idx={confIdx} onChange={setConfIdx} disabled={busy} />
+			<ConfidenceControl idx={confIdx} onChange={setConfIdx} disabled={busy} />
 			<div className="flex items-center justify-between">
 				<span className="flex gap-4">
 					{pose.hasOptions && !options ? (
 						<button key="show-options" type="button" data-testid="concept-show-options" disabled={busy} onClick={() => void showOptions()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							{GLOSSARY.showOptions} <span className={keyChip}>o</span>
+							{GLOSSARY.showOptions} <Key k="o" />
 						</button>
 					) : (
 						<button key="show-key" type="button" data-testid="concept-no-idea" disabled={busy} onClick={surrender} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							{GLOSSARY.dontKnow} <span className={keyChip}>0</span>
+							{GLOSSARY.dontKnow} <Key k="0" />
 						</button>
 					)}
 					{pose.hintAvailable && !hint && (
 						<button type="button" data-testid="concept-hint" disabled={busy} onClick={() => void askHint()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							{GLOSSARY.hint} <span className={keyChip}>Alt+H</span>
+							{GLOSSARY.hint} <Key k="Alt+H" />
 						</button>
 					)}
 				</span>
-				{busy ? <span className={ROLE.chrome}>Checking…</span> : <FooterKeys keys={options ? [{ k: `1-${options.length}`, label: "choose" }] : [{ k: "Enter", label: "check" }]} />}
+				{busy ? <span className={ROLE.chrome}>Checking…</span> : <FooterKeys keys={options ? [{ k: `1-${options.length}`, label: "choose" }] : [{ k: "Enter", label: "check" }, { k: "Shift+Enter", label: GLOSSARY.newline }, { k: "Alt+←/→", label: GLOSSARY.confidence.toLowerCase() }]} />}
 			</div>
 			{error && <Notice level="error" text={error} />}
 			<div className="flex justify-end font-ui text-xs text-muted-foreground">
 				<button type="button" data-testid="concept-end" onClick={onEnd} className="hover:text-foreground">
-					<span className={keyChip}>q</span> stop
+					<Key k="q" /> stop
 				</button>
 			</div>
 		</div>
@@ -352,13 +351,17 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 				<div data-testid="flag-reasons" className="flex flex-wrap gap-2">
 					{FLAG_REASONS.map((f, i) => (
 						<button key={f.reason} type="button" data-testid="flag-reason" onClick={() => void flag(f.reason)} className="flex items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1 font-ui text-sm hover:bg-muted">
-							<span className={keyChip}>{i + 1}</span>
+							<Key k={i + 1} />
 							{f.text}
 						</button>
 					))}
 				</div>
 			)}
-			{voided && <p data-testid="concept-voided" className="font-ui text-sm text-muted-foreground">Not counted: this review does not count toward your schedule.</p>}
+			{voided && (
+				<div data-testid="concept-voided">
+					<Notice level="info" text="Not counted: this review does not count toward your schedule." />
+				</div>
+			)}
 			{error && <Notice level="error" text={error} />}
 			{handoff && (
 				<div data-testid="concepts-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">
@@ -367,14 +370,16 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 						<span style={{ color: resultColor("good") }}>{handoff.recalled} from memory</span> · <span style={{ color: resultColor("help") }}>{handoff.helped} with help</span> ·{" "}
 						<span style={{ color: resultColor("miss") }}>{handoff.missed} missed</span>
 					</div>
-					<div className="text-right">Enter finish{handoff.more ? " · k more concept cards" : ""} · q stop</div>
+					<div className="flex justify-end">
+						<FooterKeys keys={[{ k: "Enter", label: "finish" }, { k: "k", label: `more ${MODE.conceptCards.toLowerCase()}`, show: handoff.more }, { k: "q", label: "stop" }]} />
+					</div>
 				</div>
 			)}
 			<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="concept-footer">
 				<FooterKeys keys={[{ k: "Enter", label: "next", show: !handoff }, { k: "b", label: flagged ? "flagged" : "flag" }, { k: "n", label: "note", show: hasNote }]} />
 				{sw && (
 					<button type="button" data-testid="concept-switch" onClick={onSwitch} className="hover:text-foreground">
-						<span className={keyChip}>d</span> {sw.name} · {sw.left} left
+						<Key k="d" /> {sw.name} · {sw.left} left
 					</button>
 				)}
 				{!handoff && <FooterKeys keys={[{ k: "q", label: "stop" }]} />}

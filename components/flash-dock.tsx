@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReviewReveal } from "@/components/review-reveal";
-import { FooterKeys, Notice } from "@/components/kit";
+import { ConfidenceControl, FooterKeys, Key, Notice } from "@/components/kit";
 import { ROLE } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
 import { GLOSSARY, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
-import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
 import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
 export interface FlashDockProps {
@@ -51,8 +50,6 @@ function writeDraft(toolCallId: string, text: string): void {
 		// no storage: the draft just lives in the box
 	}
 }
-export const keyChip = "rounded border border-border px-1 font-mono text-[11px] text-foreground";
-const label = "font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
 async function post(body: Record<string, unknown>): Promise<{ ok: boolean; json: Record<string, unknown> }> {
 	try {
@@ -75,50 +72,6 @@ export function FlashDock(props: FlashDockProps) {
 	if (props.pending) return <PendingCard key={props.pending.toolCallId} {...props} pending={props.pending} />;
 	if (props.revealed) return <Reveal key={props.revealed.toolCallId} {...props} revealed={props.revealed} />;
 	return null;
-}
-
-export function ConfidenceSlider({ idx, onChange, disabled }: { idx: number; onChange(i: number): void; disabled?: boolean }) {
-	return (
-		<div className="flex items-center gap-3">
-			<span className={cn(label, disabled && "opacity-50")}>{GLOSSARY.confidence}</span>
-			<div className={cn("relative h-4 min-w-0 flex-1", disabled && "opacity-40")}>
-				<div
-					aria-hidden
-					className="pointer-events-none absolute top-1/2 left-2 right-2 h-1.5 -translate-y-1/2 rounded-full border border-border"
-					style={confidenceRailStyle(CONFIDENCE_STOPS[idx]!)}
-				/>
-				<input
-					type="range"
-					min={0}
-					max={100}
-					step={1}
-					value={CONFIDENCE_STOPS[idx]}
-					disabled={disabled}
-					aria-label={GLOSSARY.confidence}
-					data-testid="confidence-slider"
-					onChange={(e) => {
-						const v = Number(e.target.value);
-						let best = 0;
-						for (let i = 1; i < CONFIDENCE_STOPS.length; i++) {
-							if (Math.abs(CONFIDENCE_STOPS[i]! - v) < Math.abs(CONFIDENCE_STOPS[best]! - v)) best = i;
-						}
-						onChange(best);
-					}}
-					style={{ color: CONFIDENCE_COLORS[idx] }}
-					className={cn(
-						"absolute inset-0 h-4 w-full cursor-pointer appearance-none bg-transparent outline-none",
-						"[&::-webkit-slider-runnable-track]:h-4 [&::-webkit-slider-runnable-track]:bg-transparent",
-						"[&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-current",
-						"[&::-moz-range-track]:h-4 [&::-moz-range-track]:bg-transparent",
-						"[&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-current",
-					)}
-				/>
-			</div>
-			<span data-testid="confidence-value" className="w-9 shrink-0 text-right font-mono text-sm tabular-nums">
-				{disabled ? "—" : `${CONFIDENCE_STOPS[idx]}%`}
-			</span>
-		</div>
-	);
 }
 
 interface Settled {
@@ -303,7 +256,7 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 						}}
 						disabled={busy}
 						rows={4}
-						placeholder="Explain it in your words. Enter checks, Shift+Enter new line, Alt+arrows confidence"
+						placeholder="Explain it in your words."
 						data-testid="flash-recall-input"
 						onChange={(e) => writeDraft(toolCallId, e.target.value)}
 						onKeyDown={(e) => {
@@ -317,12 +270,12 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 						}}
 						className={`min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring ${ROLE.hisWords}`}
 					/>
-					<ConfidenceSlider idx={confIdx} onChange={setConfIdx} />
+					<ConfidenceControl idx={confIdx} onChange={setConfIdx} />
 					<div className="flex items-center justify-between">
 						<button type="button" data-testid="flash-no-idea" disabled={busy} onClick={() => void submitRecall(true)} className="font-ui text-xs text-muted-foreground hover:text-foreground">
 							{GLOSSARY.showOptions}
 						</button>
-						{busy ? <span className={ROLE.chrome}>Checking…</span> : <FooterKeys keys={[{ k: "Enter", label: "check" }, { k: "Alt+←/→", label: GLOSSARY.confidence.toLowerCase() }]} />}
+						{busy ? <span className={ROLE.chrome}>Checking…</span> : <FooterKeys keys={[{ k: "Enter", label: "check" }, { k: "Shift+Enter", label: GLOSSARY.newline }, { k: "Alt+←/→", label: GLOSSARY.confidence.toLowerCase() }]} />}
 					</div>
 				</>
 			)}
@@ -352,7 +305,7 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 									onClick={() => toggle(o.n)}
 									className={cn("flex items-start gap-2 rounded-lg border px-3 py-1.5 text-left transition-colors hover:bg-accent", ROLE.reading, on && "border-foreground bg-accent")}
 								>
-									<span className={keyChip}>{o.n}</span>
+									<Key k={o.n} />
 									<span>{o.text}</span>
 								</button>
 							);
@@ -368,11 +321,11 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 							}}
 							className={cn("flex items-start gap-2 rounded-lg border px-3 py-1.5 text-left transition-colors hover:bg-accent", ROLE.reading, "text-muted-foreground", dontKnow && "border-foreground bg-accent")}
 						>
-							<span className={keyChip}>0</span>
+							<Key k="0" />
 							<span>{GLOSSARY.dontKnow}</span>
 						</button>
 					</div>
-					<ConfidenceSlider idx={confIdx} onChange={setConfIdx} disabled={dontKnow} />
+					<ConfidenceControl idx={confIdx} onChange={setConfIdx} disabled={dontKnow} />
 					<div className="flex justify-end">
 						<FooterKeys keys={[{ k: `1-${item.options.length}`, label: "pick" }, { k: "0", label: GLOSSARY.dontKnow }, { k: "Enter", label: GLOSSARY.submit }]} />
 					</div>
@@ -381,7 +334,7 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 			{error && <Notice level="error" text={error} />}
 			<div className="flex justify-end font-ui text-xs text-muted-foreground">
 				<button type="button" data-testid="flash-end" onClick={onEnd} className="hover:text-foreground">
-					<span className={keyChip}>q</span> stop
+					<Key k="q" /> stop
 				</button>
 			</div>
 		</div>
@@ -477,7 +430,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 				/>
 				{sw && (
 					<button type="button" data-testid="flash-switch" onClick={onSwitch} className="hover:text-foreground">
-						<span className={keyChip}>d</span> {sw.name} · {sw.left} left
+						<Key k="d" /> {sw.name} · {sw.left} left
 					</button>
 				)}
 				{!handoff && <FooterKeys keys={[{ k: "q", label: "stop" }]} />}
