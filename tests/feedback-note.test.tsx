@@ -25,6 +25,12 @@ describe("FeedbackNote", () => {
 		assert.match(html, /Seed is 0 -&gt; 1\./);
 	});
 
+	it("uses the label and reading roles (spec 2026-11-28 coherent UX §4.2)", () => {
+		const html = renderToStaticMarkup(<FeedbackNote text="Seed is 0 -> 1." />);
+		assert.match(html, /<div class="font-ui text-xs text-muted-foreground">On your answer<\/div>/);
+		assert.match(html, /data-testid="feedback-note-body"[^>]*class="[^"]*font-prose|class="[^"]*font-prose[^"]*"[^>]*data-testid="feedback-note-body"/);
+	});
+
 	it("renders nothing for blank text", () => {
 		assert.equal(renderToStaticMarkup(<FeedbackNote text="  " />), "");
 	});
