@@ -48,6 +48,13 @@
 	--accent-foreground: #e6e6e6;
 	--destructive: oklch(0.704 0.191 22.216);
 	/* Review rating tones (spec 2026-11-28 review reveal): always shown with their word. */
+	/* Result palette (spec 2026-11-28 coherent UX §4.1): one meaning, one colour, every mode. */
+	--result-good: #4fb477;
+	--result-help: #d9a441;
+	--result-miss: #e0645c;
+	--result-easy: oklch(0.76 0.12 235);
+	--result-neutral: var(--muted-foreground);
+	--error: var(--destructive);
 	--rate-again: var(--destructive);
 	--rate-hard: oklch(0.8 0.15 75);
 	--rate-good: oklch(0.77 0.15 163);
@@ -91,6 +98,13 @@
 	--accent-foreground: #e6e6e6;
 	--destructive: oklch(0.704 0.191 22.216);
 	/* Review rating tones (spec 2026-11-28 review reveal): always shown with their word. */
+	/* Result palette (spec 2026-11-28 coherent UX §4.1): one meaning, one colour, every mode. */
+	--result-good: #4fb477;
+	--result-help: #d9a441;
+	--result-miss: #e0645c;
+	--result-easy: oklch(0.76 0.12 235);
+	--result-neutral: var(--muted-foreground);
+	--error: var(--destructive);
 	--rate-again: var(--destructive);
 	--rate-hard: oklch(0.8 0.15 75);
 	--rate-good: oklch(0.77 0.15 163);
@@ -622,5 +636,8 @@ body {
 		--res-good: #2c8a52;
 		--res-help: #b27a14;
 		--res-miss: #c43d36;
+		--result-good: #2c8a52;
+		--result-help: #b27a14;
+		--result-miss: #c43d36;
 	}
 }
