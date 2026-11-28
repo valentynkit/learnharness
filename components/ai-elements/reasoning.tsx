@@ -8,7 +8,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { ChevronDownIcon } from "lucide-react";
 import { BrailleSpinner } from "@/components/braille-spinner";
 import type { ComponentProps, ReactNode } from "react";
 import {
@@ -138,7 +137,7 @@ const defaultGetThinkingMessage = (isStreaming: boolean) => {
   if (isStreaming) {
     return <Shimmer duration={1}>Thinking...</Shimmer>;
   }
-  return <p>AGENT’S THINKING</p>;
+  return <span>Agent’s thinking</span>;
 };
 
 export const ReasoningTrigger = memo(
@@ -153,10 +152,9 @@ export const ReasoningTrigger = memo(
     return (
       <CollapsibleTrigger
         className={cn(
-          /* The heading register (owner round 4, 2026-10-05): the small
-             mono caps of the card eyebrows — matching YOUR THINKING, whose
-             rail offsets it by exactly the one-character difference. */
-          "flex w-full items-center gap-2 text-muted-foreground text-xs font-medium uppercase tracking-wide transition-colors hover:text-foreground",
+          /* One trigger style with "Your thinking" (spec 2026-11-28 coherent UX §4.4): the
+             label role and a leading ▸/▾, the whole row clickable. */
+          "flex w-full items-center gap-1 text-left font-ui text-xs text-muted-foreground transition-colors hover:text-foreground",
           className
         )}
         {...props}
@@ -168,21 +166,10 @@ export const ReasoningTrigger = memo(
       >
         {children ?? (
           <>
-            {/* The working-state grammar (owner, streaming round
-                2026-10-01): the Braille spinner replaces the brain icon
-                WHILE STREAMING ONLY — motion is the signal, so a finished
-                row carries no icon at all, just text + chevron. Size:
-                the component default (h-3) — IDENTICAL to the placeholder
-                spinner (owner, 2026-10-02): the handoff between the two
-                states must be visually seamless, one size everywhere. */}
-            {isStreaming && <BrailleSpinner label="Thinking" />}
+            {/* The Braille spinner shows WHILE STREAMING ONLY (owner, streaming
+                round 2026-10-01); a finished row carries the glyph and the label. */}
+            {isStreaming ? <BrailleSpinner label="Thinking" /> : <span aria-hidden>{isOpen ? "▾" : "▸"}</span>}
             {getThinkingMessage(isStreaming)}
-            <ChevronDownIcon
-              className={cn(
-                "size-4 transition-transform",
-                isOpen ? "rotate-180" : "rotate-0"
-              )}
-            />
           </>
         )}
       </CollapsibleTrigger>

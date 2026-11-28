@@ -16,9 +16,9 @@ export function useFoldState({ defaultOpen = false, open, onToggle }: { defaultO
 	return { shown, toggle };
 }
 
-function Trigger({ label, shown, hint, onClick, foldId, testId }: { label: string; shown: boolean; hint?: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; foldId?: string; testId?: string }) {
+function Trigger({ label, shown, hint, onClick, foldId, testId, wide }: { label: string; shown: boolean; hint?: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; foldId?: string; testId?: string; wide?: boolean }) {
 	return (
-		<button type="button" aria-expanded={shown} data-fold-id={foldId} data-testid={testId} onClick={onClick} className={`${ROLE.label} transition-colors hover:text-foreground`}>
+		<button type="button" aria-expanded={shown} data-fold-id={foldId} data-testid={testId} onClick={onClick} className={`${ROLE.label} transition-colors hover:text-foreground${wide ? " w-full text-left" : ""}`}>
 			{shown ? "▾" : "▸"} {label}
 			{hint && <span className={`ml-1.5 ${KEY_CHIP}`}>{hint}</span>}
 		</button>
@@ -34,6 +34,7 @@ export function Fold({
 	hint,
 	testId = "fold",
 	triggerTestId,
+	wide,
 	children,
 }: {
 	label: string;
@@ -43,12 +44,14 @@ export function Fold({
 	hint?: string;
 	testId?: string;
 	triggerTestId?: string;
+	/** The whole row is the trigger (rows that stand alone, like the thinking rows). */
+	wide?: boolean;
 	children: ReactNode;
 }) {
 	const { shown, toggle } = useFoldState({ defaultOpen, open, onToggle });
 	return (
 		<div data-testid={testId}>
-			<Trigger label={label} shown={shown} hint={hint} onClick={toggle} testId={triggerTestId ?? `${testId}-trigger`} />
+			<Trigger label={label} shown={shown} hint={hint} onClick={toggle} testId={triggerTestId ?? `${testId}-trigger`} wide={wide} />
 			{shown && <div className="mt-1.5">{children}</div>}
 		</div>
 	);

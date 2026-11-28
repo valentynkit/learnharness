@@ -93,16 +93,9 @@ export function ThinkingBlock({
 		[],
 	);
 	return (
-		/* The rail GROUPS and the rail IS THE MISSING CHARACTER (owner
-		   rounds, 2026-10-05): the heading sits INSIDE the rail, and the
-		   rail's full width (border + padding) is exactly THREE CHARACTERS of
-		   the mono heading font — 'YOUR THINKING' is three chars shorter
-		   than 'AGENT'S THINKING', so with the user row offset by the rail
-		   and the agent row flush, the chevrons line up vertically. Three
-		   (not one, owner round 5): the wider gap reads better than the
-		   cramped single-char rail. The heading
-		   register is the card eyebrows' small mono caps (text-xs = the
-		   11px rung). */
+		/* The rail groups his words: the label sits inside it, so ownership reads from the rail
+		   alone. Both thinking rows share the label role and the ▸/▾ glyph (spec 2026-11-28
+		   coherent UX §4.4); the rail's 3ch inset offsets this one from the agent's row. */
 		<div
 			data-testid={testId}
 			data-commit={dataCommit === undefined ? undefined : dataCommit ? "true" : "false"}
@@ -121,6 +114,7 @@ export function ThinkingBlock({
 				label={label}
 				testId={testId ? `${testId}-fold` : "thinking-fold"}
 				triggerTestId={testId ? `${testId}-trigger` : undefined}
+				wide
 				open={open}
 				onToggle={(e) => {
 					setOpen((v) => !v);
