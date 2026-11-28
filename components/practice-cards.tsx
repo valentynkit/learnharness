@@ -89,7 +89,7 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 	if (outcome === "dismissed") {
 		return (
 			<div data-testid="conclude-card" className={`my-1 px-1 ${ROLE.chrome}`}>
-				Problem dismissed.
+				{GLOSSARY.problemDismissed}
 			</div>
 		);
 	}
@@ -104,7 +104,7 @@ export function ConcludeCard({ part }: ArtifactPartProps) {
 				<div className="mb-2">
 					<ResultHeader chip={VERDICT[v]} />
 					{/* A quiz item's miss class, visible (spec 2026-11-28 coherent UX §5.2). */}
-					{run && missClass && <div className={`mt-1 ${ROLE.chrome}`}>Miss: {missClass}</div>}
+					{run && missClass && <div className={`mt-1 ${ROLE.chrome}`}>{GLOSSARY.miss}: {missClass}</div>}
 				</div>
 			)}
 			{verdict.length > 0 && (
@@ -180,7 +180,7 @@ export function DetailsFold({
 		["Retest", retest === undefined ? "—" : retest ? "yes" : "no"],
 	];
 	return (
-		<Fold label="Details" testId="details" open={open} onToggle={() => setOpen((o) => !o)}>
+		<Fold label={GLOSSARY.details} testId="details" open={open} onToggle={() => setOpen((o) => !o)}>
 			<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
 				{rows.map(([k, val]) => (
 					<div key={k} className="contents">

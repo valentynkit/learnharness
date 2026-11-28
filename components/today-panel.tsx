@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { REWRITE_LINE, type DeckBlock, type QuizBlock, type TodayBlock, type WeekBlock } from "@/src/core";
+import { MODE, REWRITE_LINE, type DeckBlock, type QuizBlock, type TodayBlock, type WeekBlock } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { outcomes, PracticeDots, practiceSentence, ResultBar, ResultLegend, type Outcome } from "@/components/result-bar";
 
@@ -46,7 +46,7 @@ function useShortWindow(): boolean {
 	return short;
 }
 
-const NAME = { problems: "Problem cards", concepts: "Concept cards" } as const;
+const NAME = { problems: MODE.problemCards, concepts: MODE.conceptCards } as const;
 const SET_HINT = "As many cards as fit in 12 min (problems) / 15 min (concepts) at your usual pace. More are optional.";
 
 /** A deck's bar cells: today's set first (results, then to do), cards past the set after the divider. */
@@ -179,7 +179,7 @@ export function TodayPanel({
 			</div>
 			{q && q.items > 0 && (
 				<div title="Quiz items graded in the app today." className="flex flex-wrap items-center gap-x-3">
-					<span className="text-foreground">Quiz today</span>
+					<span className="text-foreground">{MODE.quiz} today</span>
 					<PracticeDots solved={q.right} helped={q.partly} gave_up={q.missed} />
 					<span>{quizSentence(q)}</span>
 				</div>

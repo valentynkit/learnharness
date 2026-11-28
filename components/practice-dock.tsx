@@ -162,7 +162,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 						{compactionRunning ? (
 							<span className={ROLE.chrome}>compacting session…</span>
 						) : (
-							<FooterKeys keys={[{ k: "↵", label: "submit" }, { k: "⇧↵", label: "newline" }]} />
+							<FooterKeys keys={[{ k: "↵", label: GLOSSARY.submit }, { k: "⇧↵", label: GLOSSARY.newline }]} />
 						)}
 					</div>
 					<Button
@@ -172,7 +172,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 						onClick={() => submit()}
 						className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
 					>
-						Submit answer
+						{GLOSSARY.submitAnswer}
 					</Button>
 				</div>
 			</div>

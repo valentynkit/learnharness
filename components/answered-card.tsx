@@ -12,7 +12,7 @@ import { ROLE, resultColor, type ResultTone } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import type { QuestionAnswerData } from "@/src/core";
-import { GLOSSARY, VERDICT, answerForPresentation, calibration, parseAskInput, parseQuizInput, parseRun, quizEyebrow } from "@/src/core";
+import { GLOSSARY, VERDICT, answerForPresentation, calibration, parseAskInput, parseQuizInput, parseRun, eyebrowFor } from "@/src/core";
 
 /**
  * Static rendering of an answered question (tool part in `output-available`).
@@ -48,7 +48,7 @@ export function AnsweredCard({
 	if (answer.dismissed) {
 		return (
 			<div ref={cardRef} {...{ [WHY_ATTR]: "" }} className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
-				<span className="font-medium">{answer.questionText}</span> — skipped
+				<span className="font-medium">{answer.questionText}</span> — {GLOSSARY.skipped}
 			</div>
 		);
 	}
@@ -91,22 +91,7 @@ export function AnsweredCard({
 		>
 			<div className="mb-3">
 				<ItemQuestion
-					eyebrow={
-						quizRun
-							? quizEyebrow(quizRun)
-							: // The tool's OWN name first (owner 2026-10-09): probe-phase cards label Probe/Recall.
-								answer.tool === "probe"
-								? "Probe"
-								: answer.tool === "recall"
-									? "Recall"
-									: isQuiz
-										? isGuess
-											? "Prediction"
-											: "Check"
-										: isExplain
-											? "Explain"
-											: "Question"
-					}
+					eyebrow={eyebrowFor(answer.tool === "probe" || answer.tool === "recall" ? answer.tool : isQuiz ? "quiz" : isExplain ? "explain" : "question", { predict: isGuess, quizRun })}
 					header={isQuiz ? <ResultHeader chip={verdict} calibration={cal} /> : undefined}
 					question={answer.questionText}
 					details={parsedDetails}

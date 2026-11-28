@@ -9,6 +9,8 @@ describe("glossary", () => {
 			dontKnow: "Don't know", showOptions: "Show options", yourPick: "Your pick", yourAnswer: "Your answer",
 			yourThinking: "Your thinking", key: "Key", wholeIdea: "Whole idea", why: "Why", modelSolution: "Model solution", modelAnswer: "Model answer",
 			onYourAnswer: "On your answer", note: "Note", requiredPoints: "Required points", give: "Give", confidence: "Confidence",
+			details: "Details", submit: "submit", newline: "newline", submitAnswer: "Submit answer", problemDismissed: "Problem dismissed.",
+			skipped: "skipped", miss: "Miss", askedAbout: "Asked about", whyNot: "Why not", yourWords: "Your words", retry: "Retry", hint: "Hint",
 		});
 	});
 	it("pins verdict words and tones", () => {
@@ -18,7 +20,7 @@ describe("glossary", () => {
 		});
 	});
 	it("pins mode names, calibration and the threshold", () => {
-		assert.deepEqual(MODE, { learn: "Learn", practice: "Practice", quiz: "Quiz", review: "Review" });
+		assert.deepEqual(MODE, { learn: "Learn", practice: "Practice", quiz: "Quiz", review: "Review", problemCards: "Problem cards", conceptCards: "Concept cards" });
 		assert.equal(sureText(90), "you were 90% sure");
 		assert.equal(CONFIDENT_ERROR_AT, 80);
 	});

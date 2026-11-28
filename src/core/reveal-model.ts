@@ -48,7 +48,7 @@ export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 			...(d.note ? { note: d.note } : {}),
 		};
 	}
-	const rows: { label: string; text: string }[] = g.target ? [{ label: "Asked about", text: g.target }] : [];
+	const rows: { label: string; text: string }[] = g.target ? [{ label: GLOSSARY.askedAbout, text: g.target }] : [];
 	return {
 		rating: g.rating,
 		right: g.outcome === "solved" || g.outcome === "solved_with_hints",
@@ -70,7 +70,7 @@ export function flashReveal(d: FlashResultDetails): RevealModel | null {
 	if (!a.correct) {
 		const picked = d.dontKnow ? GLOSSARY.dontKnow : d.item.options.filter((o) => d.picks.includes(o.n)).map((o) => o.text).join("; ");
 		if (picked) rows.push({ label: GLOSSARY.yourPick, text: picked });
-		if (a.rebuttal) rows.push({ label: "Why not", text: a.rebuttal });
+		if (a.rebuttal) rows.push({ label: GLOSSARY.whyNot, text: a.rebuttal });
 	}
 	rows.push({ label: GLOSSARY.key, text: a.key.join("; ") }, { label: GLOSSARY.why, text: a.why });
 	return {

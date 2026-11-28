@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/kit";
 import { cn } from "@/lib/utils";
-import { handoffOf, REWRITE_LINE, switchOf, type DeckBlock, type TodayBlock } from "@/src/core";
+import { MODE, handoffOf, REWRITE_LINE, switchOf, type DeckBlock, type TodayBlock } from "@/src/core";
 
 /** The Concepts deck in the Review dock; false turns it off (the slot then reads "Concept cards · off"). */
 export const CONCEPTS_ENABLED = true;
 
 const COMPACT_BELOW = 560;
 const MAX_CELLS = 24;
-const CONCEPTS_OFF = "Concept cards · off";
+const CONCEPTS_OFF = `${MODE.conceptCards} · off`;
 
 type DeckName = "problems" | "concepts";
 
@@ -36,7 +36,7 @@ function Bar({ deck }: { deck: DeckBlock }) {
 	);
 }
 
-const NAME: Record<DeckName, string> = { problems: "Problem cards", concepts: "Concept cards" };
+const NAME: Record<DeckName, string> = { problems: MODE.problemCards, concepts: MODE.conceptCards };
 
 /** The quiet line while reviewing (design §6.2): no colours, no percentages. */
 export function ReviewProgress({
@@ -139,7 +139,7 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 	return (
 		<div data-testid="review-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">
 			<div>
-				<span className="text-foreground">Problem cards</span> {h.done} done in {h.minutes} min ·{" "}
+				<span className="text-foreground">{MODE.problemCards}</span> {h.done} done in {h.minutes} min ·{" "}
 				<span className="text-[var(--result-good)]">{h.recalled} from memory</span> · <span className="text-[var(--result-help)]">{h.helped} with help</span> ·{" "}
 				<span className="text-[var(--result-miss)]">{h.missed} missed</span>
 			</div>
@@ -147,7 +147,7 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 				<span>
 					{h.concepts ? (
 						<>
-							<span className="text-foreground">Concept cards next</span> {h.concepts.cards} in today's set · ~{h.concepts.minutes} min
+							<span className="text-foreground">{MODE.conceptCards} next</span> {h.concepts.cards} in today's set · ~{h.concepts.minutes} min
 						</>
 					) : today.concepts.state === "paused" ? (
 						REWRITE_LINE

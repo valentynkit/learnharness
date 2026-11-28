@@ -80,7 +80,7 @@ export function FlashDock(props: FlashDockProps) {
 export function ConfidenceSlider({ idx, onChange, disabled }: { idx: number; onChange(i: number): void; disabled?: boolean }) {
 	return (
 		<div className="flex items-center gap-3">
-			<span className={cn(label, disabled && "opacity-50")}>Confidence</span>
+			<span className={cn(label, disabled && "opacity-50")}>{GLOSSARY.confidence}</span>
 			<div className={cn("relative h-4 min-w-0 flex-1", disabled && "opacity-40")}>
 				<div
 					aria-hidden
@@ -94,7 +94,7 @@ export function ConfidenceSlider({ idx, onChange, disabled }: { idx: number; onC
 					step={1}
 					value={CONFIDENCE_STOPS[idx]}
 					disabled={disabled}
-					aria-label="Confidence"
+					aria-label={GLOSSARY.confidence}
 					data-testid="confidence-slider"
 					onChange={(e) => {
 						const v = Number(e.target.value);
@@ -374,7 +374,7 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 					</div>
 					<ConfidenceSlider idx={confIdx} onChange={setConfIdx} disabled={dontKnow} />
 					<div className="flex justify-end">
-						<FooterKeys keys={[{ k: `1-${item.options.length}`, label: "pick" }, { k: "0", label: GLOSSARY.dontKnow }, { k: "Enter", label: "submit" }]} />
+						<FooterKeys keys={[{ k: `1-${item.options.length}`, label: "pick" }, { k: "0", label: GLOSSARY.dontKnow }, { k: "Enter", label: GLOSSARY.submit }]} />
 					</div>
 				</>
 			)}

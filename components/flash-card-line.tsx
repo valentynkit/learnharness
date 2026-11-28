@@ -47,7 +47,7 @@ export function FlashEndLine({ data }: { data: { items: number; minutes: number;
 	return (
 		<div data-testid="flash-end-line">
 			{data.notice && <div className="mt-4 text-center font-ui text-xs text-muted-foreground">{data.notice}</div>}
-			<EndMarker mode={data.review ? MODE.review : "Problem cards"} lines={lines} />
+			<EndMarker mode={data.review ? MODE.review : MODE.problemCards} lines={lines} />
 		</div>
 	);
 }

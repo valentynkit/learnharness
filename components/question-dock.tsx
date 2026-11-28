@@ -16,7 +16,7 @@ import { ROLE } from "@/lib/type-roles";
 import {
 	GLOSSARY,
 	parseRun,
-	quizEyebrow,
+	eyebrowFor,
 	type QuizRun,
 	buildAnswer,
 	repairMathForDisplay,
@@ -128,10 +128,6 @@ export function QuestionDock({
 	// ("recall") is explain-shaped. Old records keep the teach names.
 	const canonical =
 		toolName === "probe" ? "quiz" : toolName === "recall" ? "explain" : toolName;
-	// The chip's display name carries the tool's OWN name (owner
-	// 2026-10-09): probe-phase questions label Probe/Recall in the
-	// composer; teach tools keep the standing labels.
-	const toolLabel = toolName === "probe" ? "Probe" : toolName === "recall" ? "Recall" : undefined;
 	// Parse, don't cast (src/core/tool-parts.ts): the model authored this
 	// input, and only the schema the tool declared vouches for its shape.
 	// The dock mounts on input-available parts (already validated at the
@@ -151,13 +147,10 @@ export function QuestionDock({
 					question={parsed.question}
 					onExpand={onExpand}
 					variant={reveal ? "reveal" : "collapsed"}
-					toolLabel={toolLabel}
-					label={
-						(canonical === "quiz" || canonical === "explain") &&
-						normalizeQuizType((parsed as { type?: unknown }).type) === "predict"
-							? "Prediction"
-							: undefined
-					}
+					label={eyebrowFor(toolName === "probe" || toolName === "recall" ? toolName : canonical, {
+						predict: canonical === "quiz" && normalizeQuizType((parsed as { type?: unknown }).type) === "predict",
+						quizRun: parseRun(input),
+					})}
 				/>
 			)}
 			<div className={expanded ? "dock-variant" : "invisible h-0 overflow-hidden"}>
@@ -203,19 +196,13 @@ export function QuestionDockBar({
 	onExpand,
 	variant = "collapsed",
 	label,
-	toolLabel,
 }: {
 	toolName: "quiz" | "ask_user_question" | "explain";
 	question: string;
 	onExpand: () => void;
 	variant?: "collapsed" | "reveal";
-	/** The kind chip's text (owner 2026-10-03): "Prediction" when a
-	 *  predict-type quiz minimizes by scroll — predictions never use the
-	 *  reveal variant, but the scroll-collapse strip can still hide them. */
-	label?: string;
-	/** The chip's TOOL display name (owner 2026-10-09): probe-phase calls
-	 *  label Probe/Recall — the phase boundary visible in the composer. */
-	toolLabel?: string;
+	/** The eyebrow word (`eyebrowFor`), the same one the open dock shows. */
+	label: string;
 }) {
 	if (variant === "reveal") {
 		return (
@@ -246,9 +233,7 @@ export function QuestionDockBar({
 			className="dock-variant flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent/40"
 		>
 			<span className="shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-				{label ??
-							toolLabel ??
-							(toolName === "quiz" ? "Check" : toolName === "explain" ? "Explain" : "Question")}
+				{label}
 			</span>
 			<span className="min-w-0 flex-1 truncate text-muted-foreground">{teaserText(question)}</span>
 			<span className="flex shrink-0 items-center gap-1 text-xs font-medium">
@@ -407,7 +392,7 @@ function QuestionDockForm({
 			text: qd.mode === "text" ? answerTextRef.current : undefined,
 			thinking: qd.mode !== "text" ? thinkingTextRef.current.trim() || undefined : undefined,
 			// Always sent on quiz answers (owner: 50 must mean 50, never
-			// "untouched"); buildAnswer drops it on "I don't know".
+			// "untouched"); buildAnswer drops it on "Don't know".
 			confidence: kind === "quiz" ? CONFIDENCE_STOPS[confIdx] : undefined,
 		};
 		// Snapshot before optimistic submission unmounts the form. Ref values
@@ -433,7 +418,7 @@ function QuestionDockForm({
 
 	/* ── The keyboard machine (shortcut wave B, owner rounds 2026-09-17) ──
 	   ↑/↓ walk EVERY answerable row in order — options first, then the
-	   quiz's "I don't know" or the ask's "Other…" (whichever exists) —
+	   quiz's "Don't know" or the ask's "Other…" (whichever exists) —
 	   CLAMPED at the ends, no wrap (owner: faster to navigate when the
 	   walk stops at the last row). Space acts on the walked row exactly
 	   like a click (multi toggles, single displaces; Other also focuses
@@ -523,7 +508,7 @@ function QuestionDockForm({
 			if (typing || modded) return;
 			if (/^[0-9]$/.test(e.key)) {
 				// Digits act on the displayed row like walk-then-Space: 1-9 are
-				// options, 0 is the quiz's "I don't know".
+				// options, 0 is the quiz's "Don't know".
 				const idx = e.key === "0" ? (kind === "quiz" ? optionCount : -1) : Number(e.key) - 1;
 				if (idx < 0 || (e.key !== "0" && idx >= optionCount) || (e.key === "0" && kind !== "quiz")) return;
 				e.preventDefault();
@@ -544,7 +529,7 @@ function QuestionDockForm({
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 				// Global confidence cycling (owner, UI round 2026-10-01): the
 				// SAME pattern as ↑/↓ over the rows — works wherever focus
-				// sits, no click-in, no focus ring. Dead on "I don't know"
+				// sits, no click-in, no focus ring. Dead on "Don't know"
 				// (the slider grays out and nothing is sent).
 				if (kind !== "quiz" || sel.dontKnow) return;
 				e.preventDefault();
@@ -586,17 +571,7 @@ function QuestionDockForm({
 					<ItemQuestion
 						eyebrow={
 							<>
-								{quizRun ? quizEyebrow(quizRun) : toolName === "probe"
-									? "Probe"
-									: toolName === "recall"
-										? "Recall"
-										: kind === "quiz"
-											? qd.questionType === "predict"
-												? "Prediction"
-												: "Check"
-											: kind === "explain"
-												? "Explain"
-												: "Question"}
+								{eyebrowFor(toolName === "probe" || toolName === "recall" ? toolName : kind, { predict: qd.questionType === "predict", quizRun })}
 								{qd.mode === "multi-select" && " · select all that apply"}
 							</>
 						}
@@ -640,8 +615,7 @@ function QuestionDockForm({
 									<span>
 										<ToolContentResponse>{opt.label}</ToolContentResponse>
 										{kind !== "quiz" && opt.description && (
-											// Option subtext renders in Source Sans 3 (owner's mockup);
-											// the "I don't know" copy stays JetBrains Mono. QUIZ options render
+											// Option subtext renders in the prose face. QUIZ options render
 											// NO description (owner ruling 2026-09-26): the model used them to
 											// telegraph correctness — the schema dropped the field and old
 											// records must not leak either. Same MessageResponse path as the
@@ -769,7 +743,7 @@ function QuestionDockForm({
 				ticks are background layers behind the fill (empty side only,
 				never over the color; 0/100 need no tick — the flush ends say
 				them). Keyboard: GLOBAL ←/→ (the ↑/↓ pattern; the ring is gone
-				app-wide). Clicking and dragging are native. "I don't know"
+				app-wide). Clicking and dragging are native. "Don't know"
 				GRAYS it out — the layout holds, no value is sent, the IDK
 				signal stands alone. */}
 			{kind === "quiz" && (
@@ -946,8 +920,8 @@ function QuestionDockForm({
 							) : (
 								<FooterKeys
 									keys={[
-										{ k: "↵", label: "submit" },
-										{ k: "⇧↵", label: "newline" },
+										{ k: "↵", label: GLOSSARY.submit },
+										{ k: "⇧↵", label: GLOSSARY.newline },
 										{ k: "0", label: GLOSSARY.dontKnow, show: kind === "quiz" },
 										{ k: "w", label: GLOSSARY.why, show: hasWhy },
 									]}
@@ -959,7 +933,7 @@ function QuestionDockForm({
 							disabled={!canSubmit || compactionRunning}
 							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
 						>
-							Submit answer
+							{GLOSSARY.submitAnswer}
 						</Button>
 					</div>
 				</div>

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import {
 	CONFIDENCE_STOPS,
 	GLOSSARY,
+	MODE,
 	DEFAULT_CONFIDENCE_INDEX,
 	PAUSE_AFTER_FAILURES,
 	conceptReveal,
@@ -241,7 +242,7 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 					)}
 					{pose.hintAvailable && !hint && (
 						<button type="button" data-testid="concept-hint" disabled={busy} onClick={() => void askHint()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							Hint <span className={keyChip}>Alt+H</span>
+							{GLOSSARY.hint} <span className={keyChip}>Alt+H</span>
 						</button>
 					)}
 				</span>
@@ -331,7 +332,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 					{grading ? (
 						<p className={ROLE.chrome}>Grading…</p>
 					) : retryable ? (
-						<Notice level="warn" text="Grader unavailable." action={{ label: "Retry", onClick: () => void retry() }} />
+						<Notice level="warn" text="Grader unavailable." action={{ label: GLOSSARY.retry, onClick: () => void retry() }} />
 					) : (
 						<Notice level="info" text="Grader unavailable; this answer is graded at the next Start review." />
 					)}
@@ -362,7 +363,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 			{handoff && (
 				<div data-testid="concepts-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">
 					<div>
-						<span className="text-foreground">Concept cards</span> {handoff.done} done in {handoff.minutes} min ·{" "}
+						<span className="text-foreground">{MODE.conceptCards}</span> {handoff.done} done in {handoff.minutes} min ·{" "}
 						<span style={{ color: resultColor("good") }}>{handoff.recalled} from memory</span> · <span style={{ color: resultColor("help") }}>{handoff.helped} with help</span> ·{" "}
 						<span style={{ color: resultColor("miss") }}>{handoff.missed} missed</span>
 					</div>

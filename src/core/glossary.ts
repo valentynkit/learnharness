@@ -18,6 +18,18 @@ export const GLOSSARY = {
 	requiredPoints: "Required points",
 	give: "Give",
 	confidence: "Confidence",
+	details: "Details",
+	submit: "submit",
+	newline: "newline",
+	submitAnswer: "Submit answer",
+	problemDismissed: "Problem dismissed.",
+	skipped: "skipped",
+	miss: "Miss",
+	askedAbout: "Asked about",
+	whyNot: "Why not",
+	yourWords: "Your words",
+	retry: "Retry",
+	hint: "Hint",
 } as const;
 
 export const VERDICT: Record<"right" | "partly" | "missed" | "dontKnow" | "guess", { word: string; tone: ResultTone }> = {
@@ -28,7 +40,7 @@ export const VERDICT: Record<"right" | "partly" | "missed" | "dontKnow" | "guess
 	guess: { word: "Your guess", tone: "neutral" },
 };
 
-export const MODE = { learn: "Learn", practice: "Practice", quiz: "Quiz", review: "Review" } as const;
+export const MODE = { learn: "Learn", practice: "Practice", quiz: "Quiz", review: "Review", problemCards: "Problem cards", conceptCards: "Concept cards" } as const;
 
 /** A wrong answer at or above this confidence is a confident error, in every mode. */
 export const CONFIDENT_ERROR_AT = 80;

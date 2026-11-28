@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useBackdropDismiss } from "@/components/backdrop-dismiss";
 import { cn } from "@/lib/utils";
-import type { DayDeck, QuizBlock, WeekBlock, WeekDay } from "@/src/core";
+import { GLOSSARY, MODE, type DayDeck, type QuizBlock, type WeekBlock, type WeekDay } from "@/src/core";
 import { OUTCOME_BG, PracticeDots, PracticeLegend, ResultLegend, type Outcome } from "@/components/result-bar";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -29,7 +29,7 @@ export function dayTile(day: WeekDay): { cards: DayDeck; empty: boolean; future:
 	const parts = [cards.recalled && `${cards.recalled} from memory`, cards.helped && `${cards.helped} with help`, cards.missed && `${cards.missed} missed`].filter(Boolean);
 	const lc = [p.solved && `${p.solved} alone`, p.helped && `${p.helped} with hints`, p.gave_up && `${p.gave_up} gave up`].filter(Boolean);
 	const q = day.quiz;
-	const quiz = q && q.items ? `Quiz ${q.items} (${[q.right && `${q.right} right`, q.partly && `${q.partly} partly`, q.missed && `${q.missed} missed`].filter(Boolean).join(", ")})` : "";
+	const quiz = q && q.items ? `${MODE.quiz} ${q.items} (${[q.right && `${q.right} right`, q.partly && `${q.partly} partly`, q.missed && `${q.missed} missed`].filter(Boolean).join(", ")})` : "";
 	const hover = [cards.done ? `${cards.done} cards (${parts.join(", ")})` : "no cards", p.logged ? `LeetCode ${p.logged} (${lc.join(", ")})` : "", quiz].filter(Boolean).join(" · ");
 	return { cards, empty: cards.done === 0 && p.logged === 0 && !q?.items, future, hover: `${dayName(day.date)}: ${hover}` };
 }
@@ -63,7 +63,7 @@ export function statRows(week: WeekBlock, last: WeekBlock | null): StatRow[] {
 		},
 		{ label: "Time per concept card", why: "", now: `${t.concept_pace} s · aim under 150 s`, last: l && l.concept_pace ? `${l.concept_pace} s` : "" },
 		{ label: "LeetCode", why: "", now: lc(t.practice), last: l ? lcShort(l.practice) : "" },
-		...(t.quiz ? [{ label: "Quiz", why: "graded quiz items; Don't know counts as missed", now: quizLine(t.quiz), last: l?.quiz ? quizLine(l.quiz) : "" }] : []),
+		...(t.quiz ? [{ label: MODE.quiz, why: `graded quiz items; ${GLOSSARY.dontKnow} counts as missed`, now: quizLine(t.quiz), last: l?.quiz ? quizLine(l.quiz) : "" }] : []),
 	];
 }
 
