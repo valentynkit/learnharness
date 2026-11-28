@@ -21,6 +21,7 @@ export const JUDGE_SYSTEM_PROMPT = `You grade one typed answer to a flash card a
 Grade the idea, not the wording. A short or loose answer that states the deciding mechanism is right, even if it leaves out the why or a side detail. In a longer answer, grade the mechanism it commits to; a side remark that would not change the output does not make it wrong.
 It is wrong if it names one of the known wrong ideas, or uses the key's words with roles, order, direction, side or condition reversed or changed.
 It is partial only when the deciding mechanism itself is half there.
+why: verdict first in a short clause, then what was right or missing; address him as you; at most 15 words.
 Reply with JSON only: {"verdict": "right" | "partial" | "wrong", "why": "<at most 15 words>"}`;
 
 function userMessage(input: JudgeInput, said: string): string {

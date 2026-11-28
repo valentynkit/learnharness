@@ -41,6 +41,8 @@ test("the system prompt is the pinned text", () => {
 			"Grade the idea, not the wording. A short or loose answer that states the deciding mechanism is right, even if it leaves out the why or a side detail. In a longer answer, grade the mechanism it commits to; a side remark that would not change the output does not make it wrong.",
 			"It is wrong if it names one of the known wrong ideas, or uses the key's words with roles, order, direction, side or condition reversed or changed.",
 			"It is partial only when the deciding mechanism itself is half there.",
+			// The one voice for model text (spec 2026-11-28 coherent UX §4.5, §7a.5).
+			"why: verdict first in a short clause, then what was right or missing; address him as you; at most 15 words.",
 			'Reply with JSON only: {"verdict": "right" | "partial" | "wrong", "why": "<at most 15 words>"}',
 		].join("\n"),
 	);

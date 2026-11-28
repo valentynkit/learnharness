@@ -37,12 +37,13 @@ export function noteEligible(a: { right: boolean; conf: number; helped: boolean;
 export const NOTE_SYSTEM_PROMPT = `You read one learner's RIGHT answer to a review card, with his reasoning in his own words, and write a short note he can open if he wants.
 Read his reasoning closely: a right answer can rest on a lucky guess, a half-true rule, a missing condition, a slow route, or a vague word where an exact one was needed.
 Write three parts, each one or two short sentences, at most 70 words in total:
-Held: what was right in his reasoning, quoting his words where you can.
-Gap: what was missing, lucky, imprecise or slower than needed. If his reasoning was complete, say what makes it complete in one clause.
+Right: what was right in his reasoning, quoting his words where you can.
+Missing: what was missing, lucky, imprecise or slower than needed. If his reasoning was complete, say what makes it complete in one clause.
 Next time: the cue in the question and the first move it should trigger.
 If there is nothing worth adding beyond the card's key, return null for the note.
 flaw: one tag when the reasoning had a real flaw, from the list you are given; otherwise null.
-Reply with JSON only: {"note": "Held: ... Gap: ... Next time: ..." | null, "flaw": "<tag>" | null}`;
+Address him as you.
+Reply with JSON only: {"note": "Right: ... Missing: ... Next time: ..." | null, "flaw": "<tag>" | null}`;
 
 export function noteUserMessage(input: NoteInput): string {
 	return [

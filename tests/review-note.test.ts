@@ -36,7 +36,8 @@ describe("parseNote", () => {
 
 describe("the prompt", () => {
 	it("asks for the three parts and names no domain", () => {
-		for (const part of ["Held:", "Gap:", "Next time:"]) assert.ok(NOTE_SYSTEM_PROMPT.includes(part), part);
+		// Right / Missing / Next time replace Held / Gap (spec 2026-11-28 coherent UX §7a.5).
+		for (const part of ["Right:", "Missing:", "Next time:"]) assert.ok(NOTE_SYSTEM_PROMPT.includes(part), part);
 		assert.doesNotMatch(NOTE_SYSTEM_PROMPT.toLowerCase(), /prefix|leetcode|array/);
 	});
 });
