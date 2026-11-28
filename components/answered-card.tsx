@@ -20,9 +20,19 @@ import { answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core
  * client — the card reveals his answer, the committed correct answer, and
  * the explanation, with NO verdict chips (owner ruling 2026-09-27).
  */
-export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionAnswerData; input?: unknown }) {
+export function AnsweredCard({
+	answer: savedAnswer,
+	input,
+	nextHasFeedback = true,
+}: {
+	answer: QuestionAnswerData;
+	input?: unknown;
+	/** The next quizzing call carries a note on this answer; without one, a miss opens its Why. */
+	nextHasFeedback?: boolean;
+}) {
 	const answer = answerForPresentation(savedAnswer, input);
-	const [whyOpen, setWhyOpen] = useState(false); // the tucked explanation (predictions, owner 2026-10-03)
+	const missed = answer.correct === false || answer.dontKnow;
+	const [whyOpen, setWhyOpen] = useState(missed && !nextHasFeedback); // the tucked explanation (predictions, owner 2026-10-03)
 	if (answer.dismissed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">

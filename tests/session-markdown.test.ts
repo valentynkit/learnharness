@@ -224,3 +224,16 @@ describe("sessionMarkdown", () => {
 		}
 	});
 });
+
+describe("feedback ladder notes", () => {
+	it("writes a quiz call's feedback and rung above its question", () => {
+		const messages = [
+			callMsg("a1", "q2", "quiz", { type: "check", nodeId: "n", question: "Seed?", feedback: "x", rung: 1 }),
+			result("r1", "q2", "quiz", { kind: "quiz", questionText: "Seed?", dontKnow: false, answers: [], correct: true }),
+		];
+		const md = sessionMarkdown(messages);
+		const note = md.indexOf("*(feedback, rung 1: x)*");
+		assert.ok(note >= 0, md);
+		assert.ok(note < md.indexOf("**Q:** Seed?"), md);
+	});
+});

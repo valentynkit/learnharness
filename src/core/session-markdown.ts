@@ -99,7 +99,13 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 						? "Recall"
 						: "Recall check"; // explain — the teach free-recall name
 		const question = typeof out?.questionText === "string" && out.questionText ? out.questionText : "(no question text)";
-		const body = [`**Q:** ${question}`];
+		const body: string[] = [];
+		const args = ctx?.calls.get(result.toolCallId)?.args;
+		if (typeof args?.feedback === "string" && args.feedback.trim()) {
+			const rung = typeof args.rung === "number" ? `, rung ${args.rung}` : "";
+			body.push(`*(feedback${rung}: ${args.feedback.trim()})*`);
+		}
+		body.push(`**Q:** ${question}`);
 		if (out?.dismissed === true) body.push("The learner skipped this check.");
 		else if (out?.dontKnow === true) body.push("The learner did not know.");
 		else if (out?.correct === true) body.push("The learner answered correctly.");

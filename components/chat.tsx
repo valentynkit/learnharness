@@ -21,6 +21,8 @@ import { BrailleSpinner } from "@/components/braille-spinner";
 import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { Separator } from "@/components/ui/separator";
 import { AnsweredCard } from "@/components/answered-card";
+import { FeedbackNote } from "@/components/feedback-note";
+import { feedbackLayout, reasoningVisible } from "@/src/core";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { artifactRenderers } from "@/components/artifacts";
 import { SubagentSteerCard } from "@/components/artifacts/steer-card";
@@ -577,6 +579,7 @@ export function Chat({
 	// color-coded dotted divider at each boundary; the header chip reads the
 	// session's current phase.
 	const phases = useMemo(() => phaseTimeline(messages), [messages]);
+	const feedbackSlots = useMemo(() => feedbackLayout(messages), [messages]);
 
 	const [composerDraftRevision, setComposerDraftRevision] = useState(0);
 	/* The composer draft ref is synchronous, so sends and dictation flushes
@@ -1610,6 +1613,7 @@ export function Chat({
 														);
 													}
 													case "reasoning":
+														if (!reasoningVisible(part.text)) return null;
 														return (
 															<Reasoning key={pi} isStreaming={status === "streaming" && isLastPart} className="mb-2">
 																<ReasoningTrigger />
@@ -1648,12 +1652,19 @@ export function Chat({
 															}} />;
 														// Pending/streaming questions live in the dock, not the
 														// transcript; answered ones render as graded records.
+														// The ladder's note on the previous answer renders above
+														// this call, outside the dock and its reveal.
+														const slot = part.toolCallId ? feedbackSlots.get(part.toolCallId) : undefined;
+														const note = slot?.feedback ? <FeedbackNote text={slot.feedback} /> : null;
 														if (part.state === "output-available") {
 															return (
-																<AnsweredCard key={pi} answer={part.output as QuestionAnswerData} input={part.input} />
+																<Fragment key={pi}>
+																	{note}
+																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} nextHasFeedback={slot?.nextHasFeedback ?? false} />
+																</Fragment>
 															);
 														}
-														return null;
+														return note ? <Fragment key={pi}>{note}</Fragment> : null;
 													}
 													default: {
 														// A tool call being WRITTEN (owner, streaming round 2026-10-01):

@@ -118,3 +118,4 @@ export * from "./coverage.ts";
 // export share it. Pure, browser-safe.
 export * from "./session-markdown.ts";
 export * from "./sections.ts";
+export { feedbackLayout, reasoningVisible, type FeedbackSlot } from "./feedback-layout.ts";
