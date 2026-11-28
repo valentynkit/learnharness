@@ -99,6 +99,8 @@ export function itemGradeMessage(input: ItemGradeInput): string {
 	const { item } = input;
 	return [
 		`Question: ${item.ask}`,
+		...(item.setup ? [`Setup: ${item.setup}`] : []),
+		...(item.code ? ["Code:", "```" + (item.lang ?? ""), item.code, "```"] : []),
 		`He was asked to give: ${item.give.join("; ")}`,
 		"Required points:",
 		...item.required.map((r, i) => `${i + 1}. ${r}`),
@@ -132,5 +134,8 @@ export function parseItemGrade(text: string, item: Item): ItemGrade | null {
 /** One grade call; null on a timeout, an engine error or an unparsable reply. */
 export async function gradeItem(engine: PiEngine, input: ItemGradeInput, timeoutMs = CONCEPT_TIMEOUT_MS): Promise<ItemGrade | null> {
 	const text = await callText(engine, GRADE_ITEM_SYSTEM_PROMPT, itemGradeMessage(input), timeoutMs, "concept-item-grade");
-	return text ? parseItemGrade(text, input.item) : null;
+	const grade = text ? parseItemGrade(text, input.item) : null;
+	// A trap the model paraphrased or invented is not evidence he stated a known trap.
+	if (grade && grade.trap !== null && !input.traps.includes(grade.trap)) grade.trap = null;
+	return grade;
 }
