@@ -50,6 +50,7 @@ import { CONCEPT_TOOL, type LhMessage } from "../core/native-messages.ts";
 import { getChat } from "./chats.ts";
 import { exclusiveFlash } from "./flash-cli.ts";
 import { runLearn } from "./learn-cli.ts";
+import { conceptNoteInput, scheduleNote } from "./review-notes.ts";
 import { stores } from "./stores.ts";
 import { isTurnRunning } from "./turn-liveness.ts";
 
@@ -291,7 +292,9 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	if (!r.ok) return fail(r.error);
 	const { rating, today } = r.json as { rating: number; today?: TodayBlock };
 	const graded: ConceptGraded = { outcome, rating, feedback, miss, target: ctx.target, key: ctx.key, title: ctx.title };
-	patchResult(chatId, toolCallId, (cur) => ({ ...cur, graded }));
+	const patched = patchResult(chatId, toolCallId, (cur) => ({ ...cur, graded }));
+	const noteInput = patched ? conceptNoteInput(patched) : null;
+	if (noteInput) void scheduleNote({ chatId, toolCallId, toolName: CONCEPT_TOOL, ref: { id: d.pose.id }, input: noteInput });
 	return { ok: true, graded, ...(today ? { today } : {}) };
 }
 

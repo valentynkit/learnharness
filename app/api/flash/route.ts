@@ -20,7 +20,7 @@ import {
 	type FlashResultDetails,
 	type TodayBlock,
 } from "@/src/core";
-import { exclusiveFlash, getChat, isTurnRunning, judgeFlashRecall, runFlash, runLearn, stores } from "@/src/server";
+import { exclusiveFlash, flashNoteInput, getChat, isTurnRunning, judgeFlashRecall, runFlash, runLearn, scheduleNote, stores } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
@@ -193,6 +193,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 			...(confRecall !== undefined ? { confRecall } : {}),
 		};
 		save(newFlashResult(toolCallId, details));
+		const noteInput = flashNoteInput(details);
+		if (noteInput) void scheduleNote({ chatId, toolCallId, toolName: "flash", ref: { token: pending.item.token }, input: noteInput });
 		return Response.json(today ? { answer, today } : { answer });
 	}
 

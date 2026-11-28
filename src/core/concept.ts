@@ -49,6 +49,9 @@ export interface ConceptResultDetails {
 	graded?: ConceptGraded;
 	flagged?: boolean;
 	ended?: boolean;
+	/** The note on a right answer, written after the grade (learning spec 2026-11-28 review notes). */
+	note?: string;
+	noteFlaw?: string | null;
 }
 
 export const RATING_NAMES: Record<number, string> = { 1: "Again", 2: "Hard", 3: "Good", 4: "Easy" };

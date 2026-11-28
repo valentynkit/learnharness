@@ -52,6 +52,9 @@ export interface FlashResultDetails {
 	ended?: boolean;
 	/** His crate's lib.rs, saved by the route's `code` action. */
 	code?: { crate: string; source: string; truncated: boolean };
+	/** The note on a right answer, written after the verdict (learning spec 2026-11-28 review notes). */
+	note?: string;
+	noteFlaw?: string | null;
 }
 
 /** FNV-1a 32-bit as 8 hex chars (core stays IO-free, so no node:crypto). */
