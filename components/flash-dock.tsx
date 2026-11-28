@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReviewReveal } from "@/components/review-reveal";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, isTypingSurface, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
+import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
 import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
@@ -24,6 +24,8 @@ export interface FlashDockProps {
 	conceptsEnabled?: boolean;
 	/** Enter at the hand-off: start the next deck, or finish the Review. */
 	onHandoff?(): void;
+	/** `d`: serve a card of the other deck. */
+	onSwitch?(): void;
 	/** The next card is being fetched. */
 	loadingNext?: boolean;
 }
@@ -370,7 +372,7 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 	);
 }
 
-function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, conceptsEnabled = CONCEPTS_ENABLED, onHandoff, loadingNext }: FlashDockProps & { revealed: NonNullable<FlashDockProps["revealed"]> }) {
+function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, conceptsEnabled = CONCEPTS_ENABLED, onHandoff, onSwitch, loadingNext }: FlashDockProps & { revealed: NonNullable<FlashDockProps["revealed"]> }) {
 	const { toolCallId, details } = revealed;
 	const { item, answer } = details;
 	const [noting, setNoting] = useState(false);
@@ -385,6 +387,9 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 	// k asks for more problems once the plan is reached; before that Enter already does.
 	const pastPlan = !!review && !!today && today.problems.state !== "in_plan" && today.problems.state !== "empty" && today.problems.left > 0;
 
+	const sw = review && today && onSwitch ? switchOf(today, "problems", conceptsEnabled) : null;
+	const enterSwitch = !!review && !!today && !!onSwitch && enterSwitchesOf(today, conceptsEnabled);
+
 	const saveNote = async () => {
 		const n = note.trim();
 		if (!n) return;
@@ -397,14 +402,15 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 		setNoting(false);
 	};
 
-	const fns = useRef({ onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote });
-	fns.current = { onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote };
+	const fns = useRef({ onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote, onSwitch, sw: !!sw, enterSwitch });
+	fns.current = { onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote, onSwitch, sw: !!sw, enterSwitch };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
 			const f = fns.current;
-			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
+			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.enterSwitch && f.onSwitch ? f.onSwitch : f.onNext)();
 			else if (e.key === "k" && f.pastPlan) f.onNext();
+			else if (e.key === "d" && f.sw && f.onSwitch) f.onSwitch();
 			else if (e.key === "e" && !f.hideExplain) f.onAsk("explain");
 			else if (e.key === "s" && f.miss) f.onAsk("similar");
 			else if (e.key === "c") f.onAsk("code");
@@ -449,6 +455,11 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 				<span><span className={keyChip}>c</span> code</span>
 				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
 				{hasNote && <span><span className={keyChip}>n</span> note</span>}
+				{sw && (
+					<button type="button" data-testid="flash-switch" onClick={onSwitch} className="hover:text-foreground">
+						<span className={keyChip}>d</span> {sw.name} · {sw.left} left
+					</button>
+				)}
 				{!handoff && <span><span className={keyChip}>q</span> stop</span>}
 			</div>
 		</div>

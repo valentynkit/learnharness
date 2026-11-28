@@ -33,7 +33,7 @@ describe("ReviewProgress", () => {
 	it("plan done: full bar and the k hint", () => {
 		const t = withProblems({ state: "plan_done", done: 15, left: 20, minutes_left: 0 });
 		const html = renderToStaticMarkup(<ReviewProgress today={t} />);
-		assert.match(text(html), /Today&#x27;s set done · k reviews more/);
+		assert.match(text(html), /Today&#x27;s set done · k more/);
 		assert.equal((html.match(/data-filled="true"/g) ?? []).length, 15);
 	});
 
@@ -132,5 +132,24 @@ describe("end lines", () => {
 
 	it("an old marker keeps the item line", () => {
 		assert.match(text(renderToStaticMarkup(<FlashEndLine data={{ items: 3, minutes: 4 }} />)), /3 items, 4 min/);
+	});
+});
+
+describe("set done tail", () => {
+	it("offers d for the other deck when it has cards left", () => {
+		const t = withProblems({ state: "plan_done", done: 15, left: 20, minutes_left: 0 });
+		assert.match(text(renderToStaticMarkup(<ReviewProgress today={t} conceptsEnabled />)), /Today&#x27;s set done · k more · d concept cards/);
+	});
+	it("drops the d part when the other deck has nothing left or concepts are off", () => {
+		const t = withProblems({ state: "plan_done", done: 15, left: 20, minutes_left: 0 }, { concepts: { ...today.concepts, left: 0, state: "done" } });
+		const out = text(renderToStaticMarkup(<ReviewProgress today={t} conceptsEnabled />));
+		assert.match(out, /Today&#x27;s set done · k more$|Today&#x27;s set done · k more /);
+		assert.doesNotMatch(out, /d concept cards/);
+		const off = withProblems({ state: "plan_done", done: 15, left: 20, minutes_left: 0 });
+		assert.doesNotMatch(text(renderToStaticMarkup(<ReviewProgress today={off} conceptsEnabled={false} />)), /d concept cards/);
+	});
+	it("on the concept deck it offers d problem cards", () => {
+		const t = { ...today, concepts: { ...today.concepts, state: "plan_done" as const, done: 4, left: 3 }, problems: { ...today.problems, left: 30, state: "in_plan" as const } };
+		assert.match(text(renderToStaticMarkup(<ReviewProgress today={t} deck="concepts" conceptsEnabled />)), /set done · k more · d problem cards/);
 	});
 });

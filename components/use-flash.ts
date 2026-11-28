@@ -175,6 +175,8 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 			if (h?.concepts) void concepts.next();
 			else void act("end");
 		},
+		/** `d`: serve the next card of the other deck. */
+		switchDeck: () => void (concepts.owns || lastDeckOf(nativeMessages as never) === "concepts" ? act("next") : concepts.next()),
 		/** Stop: the deck whose card is on screen. */
 		endActive: () => (concepts.owns ? concepts.end() : act("end")),
 		notice,

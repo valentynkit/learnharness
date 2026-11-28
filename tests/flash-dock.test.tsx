@@ -392,3 +392,61 @@ test("the reveal footer says when the next card is coming (spec 2026-11-28 coher
 	const loading = await mount(dock({ pending: null, loadingNext: true, revealed: { toolCallId: ID, details: details() } }));
 	try { assert.match(loading.host.textContent!, /Loading next…/); } finally { await loading.done(); }
 });
+
+const sw = (log: string[]) => ({ pending: null, review: true, conceptsEnabled: true, revealed: { toolCallId: ID, details: details() }, onNext: () => log.push("next"), onHandoff: () => log.push("handoff"), onSwitch: () => log.push("switch"), onEnd: () => log.push("end") });
+const inPlanToday = { ...crossed, problems: { ...crossed.problems, state: "in_plan", done: 10 } };
+
+test("d switches to the concept deck when it has cards left; the chip names it and is clickable", async () => {
+	setup();
+	const log: string[] = [];
+	const { host, done } = await mount(dock({ ...sw(log), today: inPlanToday as never }));
+	try {
+		assert.match(host.querySelector('[data-testid="flash-footer"]')!.textContent!, /d concept cards · 8 left/);
+		await key("d");
+		await act(async () => { host.querySelector<HTMLElement>('[data-testid="flash-switch"]')!.dispatchEvent(new dom.window.Event("click", { bubbles: true })); });
+		assert.deepEqual(log, ["switch", "switch"]);
+	} finally { await done(); }
+});
+
+test("d is hidden and inert when the other deck has nothing left, is paused, or concepts are off", async () => {
+	for (const [concepts, enabled] of [[{ left: 0, state: "done" }, true], [{ state: "paused" }, true], [{}, false]] as const) {
+		setup();
+		const log: string[] = [];
+		const today = { ...inPlanToday, concepts: { ...inPlanToday.concepts, ...concepts } };
+		const { host, done } = await mount(dock({ ...sw(log), today: today as never, conceptsEnabled: enabled }));
+		try {
+			assert.equal(host.querySelector('[data-testid="flash-switch"]'), null);
+			await key("d");
+			assert.deepEqual(log, []);
+		} finally { await done(); }
+	}
+});
+
+test("d is ignored while typing and while a card awaits its answer", async () => {
+	setup();
+	const log: string[] = [];
+	const { host, done } = await mount(dock({ ...sw(log), today: inPlanToday as never }));
+	try {
+		const input = document.createElement("input");
+		host.append(input);
+		await act(async () => { input.dispatchEvent(keyEvent("d")); });
+		assert.deepEqual(log, []);
+	} finally { await done(); }
+	const pend = await mount(dock({ ...sw(log), pending: { toolCallId: ID, item: ITEM }, revealed: null, today: inPlanToday as never }));
+	try {
+		await key("d");
+		assert.deepEqual(log, []);
+	} finally { await pend.done(); }
+});
+
+test("Enter past the problem plan with concepts in plan goes to concepts; k stays more problems", async () => {
+	setup();
+	const log: string[] = [];
+	const past = { ...crossed, problems: { ...crossed.problems, done: 17 } };
+	const { host, done } = await mount(dock({ ...sw(log), today: past as never }));
+	try {
+		assert.equal(host.querySelector('[data-testid="review-handoff"]'), null);
+		await key("Enter"); await key("k");
+		assert.deepEqual(log, ["switch", "next"]);
+	} finally { await done(); }
+});

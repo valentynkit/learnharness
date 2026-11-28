@@ -85,3 +85,25 @@ export function firstDeckOf(today: TodayBlock, conceptsEnabled: boolean): "probl
 	const order = (conceptsEnabled ? ["problems", "concepts"] : ["problems"]) as ("problems" | "concepts")[];
 	return order.find((d) => today[d].state === "in_plan") ?? order.find((d) => today[d].left > 0) ?? "problems";
 }
+
+export interface DeckSwitch {
+	to: "problems" | "concepts";
+	left: number;
+	/** The footer chip and progress copy: "concept cards" or "problem cards". */
+	name: string;
+}
+
+/** `d` offers the other deck only while it has cards left, is not paused, and Concepts is on. */
+export function switchOf(today: TodayBlock, from: "problems" | "concepts", conceptsEnabled: boolean): DeckSwitch | null {
+	const to = from === "problems" ? "concepts" : "problems";
+	if (!conceptsEnabled) return null;
+	const d = today[to];
+	if (d.state === "paused" || d.left <= 0) return null;
+	return { to, left: d.left, name: to === "concepts" ? "concept cards" : "problem cards" };
+}
+
+/** Enter on a revealed problem card past its plan goes on to Concepts while they are still in their plan. */
+export function enterSwitchesOf(today: TodayBlock, conceptsEnabled: boolean): boolean {
+	const p = today.problems;
+	return conceptsEnabled && p.state !== "in_plan" && p.state !== "empty" && p.done >= p.plan && today.concepts.state === "in_plan";
+}

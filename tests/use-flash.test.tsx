@@ -33,6 +33,7 @@ function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boole
 	let gate: Promise<void> | null = null;
 	let sendResult: unknown = undefined;
 	const todayFetches: string[] = [];
+	const fetched: string[] = [];
 	let todayBody: { status: number; json: unknown } = { status: 200, json: TODAY };
 	(globalThis as Record<string, unknown>).fetch = async (u: string, init: { body: string }) => {
 		if (String(u).startsWith("/api/today")) {
@@ -40,6 +41,7 @@ function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boole
 			return new Response(JSON.stringify(todayBody.json), { status: todayBody.status });
 		}
 		posts.push(JSON.parse(init.body));
+		fetched.push(String(u));
 		if (gate) await gate;
 		return new Response(JSON.stringify(status === 200 ? okBody : { error: "finish or dismiss the problem first" }), { status });
 	};
@@ -57,7 +59,7 @@ function harness(opts: { practice?: boolean; messages: LhMessage[]; busy?: boole
 	document.body.append(host);
 	const root = createRoot(host);
 	return {
-		sent, posts, host, todayFetches, setToday: (status: number, json: unknown) => { todayBody = { status, json }; }, setStatus: (s: number) => { status = s; },
+		sent, posts, fetched, host, todayFetches, setToday: (status: number, json: unknown) => { todayBody = { status, json }; }, setStatus: (s: number) => { status = s; },
 		setOkBody: (b: unknown) => { okBody = b; },
 		holdFetch: () => { let open!: () => void; gate = new Promise<void>((r) => { open = r; }); return () => { gate = null; open(); }; },
 		setSendResult: (r: unknown) => { sendResult = r; },
@@ -363,5 +365,16 @@ test("a queued next gives up when a question or problem arrives with the reply",
 		await h.render([...msgs, question], false);
 		assert.equal(h.posts.filter((p) => p.action === "next").length, 0, "no next behind an unanswered question");
 		assert.equal(h.api.queued, false, "the queue is dropped");
+	} finally { await h.done(); }
+});
+
+test("switchDeck serves a concept card from a problem card", async () => {
+	const h = harness({ messages: [pose, result({ conf: 50 })], review: true });
+	await h.render([pose, result({ conf: 50 })]);
+	try {
+		await act(async () => { h.api.switchDeck(); });
+		assert.equal(h.posts.length, 1);
+		assert.equal(h.posts[0]!.action, "next");
+		assert.equal(h.fetched.at(-1), "/api/concepts");
 	} finally { await h.done(); }
 });

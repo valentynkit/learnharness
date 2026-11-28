@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { handoffOf, REWRITE_LINE, type DeckBlock, type TodayBlock } from "@/src/core";
+import { handoffOf, REWRITE_LINE, switchOf, type DeckBlock, type TodayBlock } from "@/src/core";
 
 /** The Concepts deck in the Review dock; false turns it off (the slot then reads "Concept cards · off"). */
 export const CONCEPTS_ENABLED = true;
@@ -98,7 +98,8 @@ export function ReviewProgress({
 		);
 	}
 	const title = `${cur.recalled} from memory · ${cur.helped} with help · ${cur.missed} missed`;
-	const tail = cur.state === "plan_done" ? "Today's set done · k reviews more" : `~${cur.minutes_left} min left`;
+	const sw = switchOf(today, deck, conceptsEnabled);
+	const tail = cur.state === "plan_done" ? `Today's set done · k more${sw ? ` · d ${sw.name}` : ""}` : `~${cur.minutes_left} min left`;
 	if (isCompact) {
 		const initial = (d: DeckName) => (d === "problems" ? "P" : "C");
 		const o = today[other];

@@ -12,11 +12,13 @@ import {
 	conceptReveal,
 	conceptsHandoffOf,
 	isTypingSurface,
+	switchOf,
 	type ConceptPose,
 	type ConceptResultDetails,
 	type TodayBlock,
 } from "@/src/core";
 import { ConfidenceSlider, keyChip, label, typingTarget } from "@/components/flash-dock";
+import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { conceptCall } from "@/components/use-concepts";
 
 const FLAG_REASONS = [
@@ -37,6 +39,9 @@ export interface ConceptDockProps {
 	today?: TodayBlock | null;
 	/** Enter at the end-of-plan line: finish the Review. */
 	onHandoff?(): void;
+	/** `d`: serve a card of the other deck. */
+	onSwitch?(): void;
+	conceptsEnabled?: boolean;
 }
 
 const draftKey = (id: string) => `lh.conceptDraft.${id}`;
@@ -240,7 +245,7 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	);
 }
 
-function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today, onHandoff }: ConceptDockProps & { revealed: NonNullable<ConceptDockProps["revealed"]> }) {
+function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today, onHandoff, onSwitch, conceptsEnabled = CONCEPTS_ENABLED }: ConceptDockProps & { revealed: NonNullable<ConceptDockProps["revealed"]> }) {
 	const { toolCallId, details } = revealed;
 	const g = details.graded;
 	const [flagging, setFlagging] = useState(false);
@@ -252,6 +257,8 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	const retryable = !g && details.failures > 0 && details.failures < PAUSE_AFTER_FAILURES;
 	const handoff = review && today ? conceptsHandoffOf(today) : null;
 	const pastPlan = !!review && !!today && today.concepts.state !== "in_plan" && today.concepts.state !== "empty" && today.concepts.left > 0;
+
+	const sw = review && today && onSwitch ? switchOf(today, "concepts", conceptsEnabled) : null;
 
 	const retry = async () => {
 		setError("");
@@ -271,8 +278,8 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 		setFlagging(false);
 	};
 
-	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged });
-	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged };
+	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw });
+	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
@@ -286,6 +293,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 			}
 			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
 			else if (e.key === "k" && f.pastPlan) f.onNext();
+			else if (e.key === "d" && f.sw && f.onSwitch) f.onSwitch();
 			else if (e.key === "r" && f.retryable) void f.retry();
 			else if (e.key === "b" && f.graded && !f.flagged) setFlagging(true);
 			else if (e.key === "n" && f.hasNote) setNoteOpen((v) => !v);
@@ -343,6 +351,11 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 				{!handoff && <span><span className={keyChip}>Enter</span> next</span>}
 				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
 				{hasNote && <span><span className={keyChip}>n</span> note</span>}
+				{sw && (
+					<button type="button" data-testid="concept-switch" onClick={onSwitch} className="hover:text-foreground">
+						<span className={keyChip}>d</span> {sw.name} · {sw.left} left
+					</button>
+				)}
 				{!handoff && <span><span className={keyChip}>q</span> stop</span>}
 			</div>
 		</div>

@@ -341,3 +341,23 @@ test("n opens the note on a missed card too, matching the reveal", async () => {
 		assert.match(miss.host.textContent!, /Gap: y/);
 	} finally { await miss.done(); }
 });
+
+test("d switches to problem cards when they have cards left; hidden when none", async () => {
+	setup();
+	const log: string[] = [];
+	const today = { ...TODAY, concepts: { ...TODAY.concepts, state: "in_plan", done: 2 }, problems: { ...TODAY.problems, state: "plan_done", done: 15, left: 30 } };
+	const props = { pending: null, review: true, today, conceptsEnabled: true, onNext: () => log.push("next"), onSwitch: () => log.push("switch"), revealed: { toolCallId: ID, details: graded() } };
+	const { host, done } = await mount(dock(props as never));
+	try {
+		assert.match(host.querySelector('[data-testid="concept-footer"]')!.textContent!, /d problem cards · 30 left/);
+		await key("d");
+		assert.deepEqual(log, ["switch"]);
+	} finally { await done(); }
+	const none = { ...props, today: { ...today, problems: { ...today.problems, left: 0, state: "done" } } };
+	const second = await mount(dock(none as never));
+	try {
+		assert.doesNotMatch(second.host.textContent!, /d problem cards/);
+		await key("d");
+		assert.deepEqual(log, ["switch"]);
+	} finally { await second.done(); }
+});
