@@ -154,7 +154,7 @@ export function ProgressPanel({ week, last, error, onClose }: { week: WeekBlock 
 											<div>{r.label}</div>
 											{r.why && <div className="text-xs text-muted-foreground">{r.why}</div>}
 										</dt>
-										<dd className={cn("min-w-0 tabular-nums @xl:pr-3", bad && "text-[var(--res-miss)]")}>
+										<dd className={cn("min-w-0 tabular-nums @xl:pr-3", bad && "text-[var(--result-miss)]")}>
 											{r.now}
 											{bad && <div className="text-xs">{r.alert!.join(", ")}</div>}
 										</dd>

@@ -31,7 +31,7 @@ describe("Daily review panel", () => {
 		assert.match(out, /This week reviewed on 3 of 4 days Week →/);
 		assert.doesNotMatch(out, /\bplan\b|Progress|Recalled/i);
 		// 15 problem cells + 4 concept cells: 6 from memory, 3 with help, 1 missed, 5 to do
-		assert.equal(html.match(/bg-\[var\(--res-good\)\]/g)?.length, 6 + 1 + 1); // cells, legend swatch, the LeetCode dot
+		assert.equal(html.match(/bg-\[var\(--result-good\)\]/g)?.length, 6 + 1 + 1); // one palette (spec 2026-11-28 coherent UX §4.1); // cells, legend swatch, the LeetCode dot
 		assert.equal(html.match(/bg-muted-foreground\/25/g)?.length, 5 + 4 + 1); // cells and the legend swatch
 	});
 

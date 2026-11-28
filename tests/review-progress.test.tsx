@@ -82,8 +82,9 @@ describe("hand-off", () => {
 
 	it("colours only here: recalled, helped, missed", () => {
 		const html = renderToStaticMarkup(<ReviewHandoff today={crossed} conceptsEnabled />);
-		assert.match(html, /res-good/);
-		assert.match(html, /res-miss/);
+		// One result palette (spec 2026-11-28 coherent UX §4.1).
+		assert.match(html, /--result-good/);
+		assert.match(html, /--result-miss/);
 	});
 
 	it("without Concepts the slot points at /warmup and Enter finishes", () => {

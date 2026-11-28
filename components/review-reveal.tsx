@@ -29,7 +29,7 @@ export function ReviewReveal({ model, now = new Date(), noteOpen, onToggleNote }
 			),
 		});
 	if (model.hisWords) folds.push({ id: "words", label: "Your words", children: <p className={MINE}>{model.hisWords}</p> });
-	if (model.wholeIdea) folds.push({ id: "idea", label: GLOSSARY.wholeIdea, children: <p className={READ}>{model.wholeIdea}</p> });
+	if (model.wholeIdea) folds.push({ id: "whole", label: GLOSSARY.wholeIdea, children: <p className={READ}>{model.wholeIdea}</p> });
 	if (model.note)
 		folds.push({ id: "note", label: GLOSSARY.note, hint: "n", open: noteOpen, onToggle: onToggleNote, children: <p className={`whitespace-pre-line ${MINE}`}>{splitNote(model.note)}</p> });
 	return (

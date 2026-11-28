@@ -52,7 +52,7 @@ function writeDraft(toolCallId: string, text: string): void {
 	}
 }
 export const keyChip = "rounded border border-border px-1 font-mono text-[11px] text-foreground";
-export const label = "font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground";
+const label = "font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
 async function post(body: Record<string, unknown>): Promise<{ ok: boolean; json: Record<string, unknown> }> {
 	try {

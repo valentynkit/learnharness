@@ -140,8 +140,8 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 		<div data-testid="review-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">
 			<div>
 				<span className="text-foreground">Problem cards</span> {h.done} done in {h.minutes} min ·{" "}
-				<span className="text-[var(--res-good)]">{h.recalled} from memory</span> · <span className="text-[var(--res-help)]">{h.helped} with help</span> ·{" "}
-				<span className="text-[var(--res-miss)]">{h.missed} missed</span>
+				<span className="text-[var(--result-good)]">{h.recalled} from memory</span> · <span className="text-[var(--result-help)]">{h.helped} with help</span> ·{" "}
+				<span className="text-[var(--result-miss)]">{h.missed} missed</span>
 			</div>
 			<div className="flex flex-wrap items-baseline justify-between gap-x-4">
 				<span>

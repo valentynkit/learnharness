@@ -68,11 +68,11 @@ export function flashReveal(d: FlashResultDetails): RevealModel | null {
 	if (!a) return null;
 	const rows: { label: string; text: string }[] = [];
 	if (!a.correct) {
-		const picked = d.dontKnow ? "Don't know" : d.item.options.filter((o) => d.picks.includes(o.n)).map((o) => o.text).join("; ");
-		if (picked) rows.push({ label: "Your pick", text: picked });
+		const picked = d.dontKnow ? GLOSSARY.dontKnow : d.item.options.filter((o) => d.picks.includes(o.n)).map((o) => o.text).join("; ");
+		if (picked) rows.push({ label: GLOSSARY.yourPick, text: picked });
 		if (a.rebuttal) rows.push({ label: "Why not", text: a.rebuttal });
 	}
-	rows.push({ label: "Key", text: a.key.join("; " ) }, { label: "Why", text: a.why });
+	rows.push({ label: GLOSSARY.key, text: a.key.join("; ") }, { label: GLOSSARY.why, text: a.why });
 	return {
 		rating: a.rating,
 		right: a.correct,

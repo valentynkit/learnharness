@@ -5,9 +5,9 @@ import type { DayDeck } from "@/src/core";
 export type Outcome = "good" | "help" | "miss" | "todo";
 
 export const OUTCOME_BG: Record<Outcome, string> = {
-	good: "bg-[var(--res-good)]",
-	help: "bg-[var(--res-help)]",
-	miss: "bg-[var(--res-miss)]",
+	good: "bg-[var(--result-good)]",
+	help: "bg-[var(--result-help)]",
+	miss: "bg-[var(--result-miss)]",
 	todo: "bg-muted-foreground/25",
 };
 

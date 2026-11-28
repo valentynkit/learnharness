@@ -55,10 +55,6 @@
 	--result-easy: oklch(0.76 0.12 235);
 	--result-neutral: var(--muted-foreground);
 	--error: var(--destructive);
-	--rate-again: var(--destructive);
-	--rate-hard: oklch(0.8 0.15 75);
-	--rate-good: oklch(0.77 0.15 163);
-	--rate-easy: oklch(0.76 0.12 235);
 	--border: #434343;
 	--input: #434343;
 	--ring: #8d8d8d;
@@ -105,10 +101,6 @@
 	--result-easy: oklch(0.76 0.12 235);
 	--result-neutral: var(--muted-foreground);
 	--error: var(--destructive);
-	--rate-again: var(--destructive);
-	--rate-hard: oklch(0.8 0.15 75);
-	--rate-good: oklch(0.77 0.15 163);
-	--rate-easy: oklch(0.76 0.12 235);
 	--border: #434343;
 	--input: #434343;
 	--ring: #8d8d8d;
@@ -623,19 +615,10 @@ body {
 	border-radius: 0.25rem;
 }
 
-/* Review outcome colours: green from memory / solved alone, amber with help /
-   with hints, red missed / gave up. The app is dark today; the light values
-   keep the bars readable if a light skin ever lands. */
-:root {
-	--res-good: #4fb477;
-	--res-help: #d9a441;
-	--res-miss: #e0645c;
-}
+/* The result palette's light values: the app is dark today; these keep the
+   bars readable if a light skin ever lands. */
 @media (prefers-color-scheme: light) {
 	:root:not(.dark) {
-		--res-good: #2c8a52;
-		--res-help: #b27a14;
-		--res-miss: #c43d36;
 		--result-good: #2c8a52;
 		--result-help: #b27a14;
 		--result-miss: #c43d36;
