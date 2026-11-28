@@ -17,7 +17,7 @@
 import { Type, type Static } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { resolveTargetId } from "../../core/chains.ts";
-import { quizRunProp } from "../../core/question-core.ts";
+import { quizRunProp, runProblems } from "../../core/question-core.ts";
 import { readTool } from "./read.ts";
 import { lsTool } from "./ls.ts";
 import { findTool } from "./find.ts";
@@ -143,7 +143,7 @@ export function problemTool(
 					"a problem is already active — call conclude on it before posing the next one",
 				]);
 			}
-			const escapeProblems = doubleEscapeProblems(input);
+			const escapeProblems = [...doubleEscapeProblems(input), ...runProblems(input)];
 			if (escapeProblems.length > 0) return invalidInputResult("problem", escapeProblems);
 			// TARGET VALIDATION (owner round 9, round 12): against the WHOLE
 			// graph, and ONLY when targets are present — absent means an

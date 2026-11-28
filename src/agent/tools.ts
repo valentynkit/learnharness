@@ -12,6 +12,7 @@ import {
 	probeQuizInputSchema,
 	quizInputObject,
 	quizInputProblems,
+	runProblems,
 } from "../core/question-core.ts";
 import { doubleEscapeProblems } from "../core/double-escape.ts";
 import { filterEnabledTools, type EnabledTools } from "../core/pending.ts";
@@ -212,7 +213,7 @@ export const probeQuizTool: AgentTool<typeof probeQuizInputSchema> = {
 	prepareArguments: prepareQuestionArguments,
 	executionMode: "sequential",
 	execute: async (_toolCallId, input) => {
-		const problems = [...quizInputProblems(input), ...doubleEscapeProblems(input)];
+		const problems = [...quizInputProblems(input), ...doubleEscapeProblems(input), ...runProblems(input)];
 		if (problems.length > 0) return invalidInputResult("probe", problems);
 		return questionResult();
 	},

@@ -309,6 +309,11 @@ export function parseRun(input: unknown): QuizRun | null {
 	return { item: item as number, of: of as number };
 }
 
+/** A present but impossible `run` (item past of): returned to the agent, never silently dropped. */
+export function runProblems(input: unknown): string[] {
+	return (input as { run?: unknown } | null)?.run !== undefined && !parseRun(input) ? ["run.item must be at most run.of, both integers from 1"] : [];
+}
+
 /** The PROBE-side quiz declaration: the shared authoring contract, no
  *  nodeId and no `type` field at all — the session's map doesn't exist
  *  yet, and probing has exactly ONE question role (owner 2026-10-03: the

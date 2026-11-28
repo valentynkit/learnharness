@@ -32,3 +32,16 @@ test("the practice override asks for run and forbids the go-ahead stub", () => {
 	assert.match(quizSection(override), /no request for a go-ahead/);
 	assert.match(quizSection(override), /The app shows the score/);
 });
+
+test("a run with item past of is refused back to the agent (review fix)", async () => {
+	const input = { question: "q", options: [{ label: "A", value: "a" }, { label: "B", value: "b" }], explanation: "e", correctAnswer: "a", run: { item: 10, of: 9 } };
+	const res = await practiceProbeTool.execute("c1", input as never);
+	assert.match(JSON.stringify(res), /run\.item must be at most run\.of/);
+});
+
+test("problem refuses item past of too", async () => {
+	const { problemTool } = await import("../src/agent/tools/practice.ts");
+	const tool = problemTool({ problemActive: false } as never);
+	const res = await tool.execute("p1", { statement: "s", mode: "recall", modelSolution: "m", run: { item: 4, of: 3 } } as never);
+	assert.match(JSON.stringify(res), /run\.item must be at most run\.of/);
+});
