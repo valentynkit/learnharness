@@ -119,3 +119,4 @@ export * from "./coverage.ts";
 export * from "./session-markdown.ts";
 export * from "./sections.ts";
 export { feedbackLayout, reasoningVisible, type FeedbackSlot } from "./feedback-layout.ts";
+export * from "./rating.ts";
