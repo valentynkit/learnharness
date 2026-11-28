@@ -8,9 +8,12 @@ import type { LhMessage } from "../core/native-messages.ts";
 import { runLearn, type LearnRun } from "./learn-cli.ts";
 
 const sent = new Set<string>();
+/** Keys a call is out for, so overlapping persists send each key once. */
+const inFlight = new Set<string>();
 
 export function resetQuizRecordCache(): void {
 	sent.clear();
+	inFlight.clear();
 }
 
 export async function recordQuizItems(
@@ -18,16 +21,26 @@ export async function recordQuizItems(
 	messages: readonly LhMessage[],
 	run: (args: string[]) => Promise<LearnRun> = runLearn,
 ): Promise<void> {
-	for (const item of quizItems(messages, chatId)) {
-		if (sent.has(item.key)) continue;
-		const args = ["quiz", "item", "--key", item.key, "--run", item.runId, "--item", String(item.item), "--of", String(item.of), "--verdict", item.verdict];
+	let items: ReturnType<typeof quizItems>;
+	try {
+		items = quizItems(messages, chatId);
+	} catch (err) {
+		console.warn(`[quiz ${chatId}] not read:`, err);
+		return;
+	}
+	for (const item of items) {
+		if (sent.has(item.key) || inFlight.has(item.key)) continue;
+		const args = ["quiz", "item", "--key", item.key, "--run", item.runId, "--item", String(item.item), "--of", String(item.of), "--verdict", item.verdict, "--t", new Date(item.gradedAt).toISOString()];
 		if (item.conf !== null) args.push("--conf", String(item.conf));
+		inFlight.add(item.key);
 		try {
 			const res = await run(args);
 			if (res.ok) sent.add(item.key);
 			else if (res.error !== "read-only") console.warn(`[quiz ${chatId}] not recorded: ${res.error}`);
 		} catch (err) {
 			console.warn(`[quiz ${chatId}] not recorded:`, err);
+		} finally {
+			inFlight.delete(item.key);
 		}
 	}
 }

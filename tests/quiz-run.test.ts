@@ -138,3 +138,29 @@ describe("review fixes", () => {
 		assert.equal(items[0]!.verdict, "missed", "the first graded answer is the score");
 	});
 });
+
+// Phase 6 plan Task 5.
+const say = (t: number, stopReason = "stop") => ({ id: `m${n++}`, role: "assistant", content: [{ type: "text", text: "ok" }], stopReason, timestamp: t }) as unknown as LhMessage;
+
+describe("abandoned and skipped", () => {
+	it("a run left unfinished drops its header once a finished turn has no run call", () => {
+		const msgs = [...run3(0).slice(0, 4), say(10 * MIN)];
+		assert.equal(quizProgress(msgs), null);
+	});
+	it("a question waiting keeps the header", () => {
+		const msgs = [...run3(0).slice(0, 4), call("a3", "probe", { question: "q", run: { item: 3, of: 3 } }, 7 * MIN)];
+		assert.equal(quizProgress(msgs)?.item, 3);
+	});
+	it("an answered item with feedback still streaming keeps the header", () => {
+		const msgs = [...run3(0).slice(0, 4), say(10 * MIN, "pending")];
+		assert.equal(quizProgress(msgs)?.item, 2);
+	});
+	it("a skipped item number is counted as skipped", () => {
+		const msgs = [
+			...choice("s1", 1, 4, 0, { correct: true, confidence: 60 }),
+			...choice("s2", 2, 4, MIN, { correct: false, confidence: 60 }),
+			...choice("s4", 4, 4, 2 * MIN, { correct: true, confidence: 60 }),
+		];
+		assert.deepEqual(quizEnd(quizItems(msgs, "c"), "s1")!.lines, ["2 of 3 right · 1 skipped · 3 min"]);
+	});
+});

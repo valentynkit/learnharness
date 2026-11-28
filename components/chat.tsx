@@ -486,7 +486,7 @@ export function Chat({
 	// replaces the composer. Computed from the NATIVE record (the fold is
 	// the gate the tools themselves read), not the projected view.
 	const activeProblem = activeProblemOf(nativeMessages);
-	const quizLabel = quizHeaderLabel(quizProgress(nativeMessages));
+	const quizLabel = useMemo(() => quizHeaderLabel(quizProgress(nativeMessages)), [nativeMessages]);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
 

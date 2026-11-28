@@ -23,8 +23,9 @@ test("each item is sent once, with its verdict and confidence", async () => {
 	await recordQuizItems("chat1", msgs, run);
 	await recordQuizItems("chat1", msgs, run);
 	assert.equal(sent.length, 2);
-	assert.deepEqual(sent[0], ["quiz", "item", "--key", "chat1:q1:1", "--run", "q1", "--item", "1", "--of", "2", "--verdict", "right", "--conf", "90"]);
-	assert.deepEqual(sent[1], ["quiz", "item", "--key", "chat1:q1:2", "--run", "q1", "--item", "2", "--of", "2", "--verdict", "dontknow"]);
+	// --t is the graded time, so a retried record lands on its day (phase 6 plan Task 5).
+	assert.deepEqual(sent[0], ["quiz", "item", "--key", "chat1:q1:1", "--run", "q1", "--item", "1", "--of", "2", "--verdict", "right", "--t", new Date(1).toISOString(), "--conf", "90"]);
+	assert.deepEqual(sent[1], ["quiz", "item", "--key", "chat1:q1:2", "--run", "q1", "--item", "2", "--of", "2", "--verdict", "dontknow", "--t", new Date(3).toISOString()]);
 });
 
 test("a failing CLI is retried on the next persist and never throws", async () => {
@@ -39,6 +40,38 @@ test("a failing CLI is retried on the next persist and never throws", async () =
 		assert.equal(calls, 2);
 		const throwing = async (): Promise<LearnRun> => { throw new Error("boom"); };
 		await recordQuizItems("chat2", msgs.slice(0, 2), throwing);
+	} finally {
+		console.warn = warn;
+	}
+});
+
+// Phase 6 plan Task 5.
+test("two overlapping persists send each key once", async () => {
+	resetQuizRecordCache();
+	const sent: string[] = [];
+	let release!: () => void;
+	const gate = new Promise<void>((r) => (release = r));
+	const run = async (args: string[]): Promise<LearnRun> => {
+		sent.push(args[3]!);
+		await gate;
+		return { ok: true, json: { ok: true } };
+	};
+	const a = recordQuizItems("chat3", msgs, run);
+	const b = recordQuizItems("chat3", msgs, run);
+	release();
+	await Promise.all([a, b]);
+	assert.deepEqual(sent, ["chat3:q1:1", "chat3:q1:2"]);
+});
+
+test("a malformed transcript warns and resolves", async () => {
+	resetQuizRecordCache();
+	const warn = console.warn;
+	let warned = 0;
+	console.warn = () => { warned++; };
+	try {
+		const bad = [{ role: "assistant", content: null, timestamp: 0 }] as unknown as LhMessage[];
+		await recordQuizItems("chat4", bad, async () => ({ ok: true, json: {} }));
+		assert.equal(warned, 1);
 	} finally {
 		console.warn = warn;
 	}

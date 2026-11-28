@@ -120,8 +120,16 @@ export function quizProgress(messages: readonly LhMessage[]): { runId: string; i
 	const posed = posedCalls(messages);
 	const last = posed.at(-1);
 	if (!last) return null;
-	const done = quizItems(messages, "").some((i) => i.runId === last.runId && i.item === i.of);
+	const graded = quizItems(messages, "").filter((i) => i.runId === last.runId);
+	const done = graded.some((i) => i.item === i.of);
+	if (!done && graded.some((i) => i.item === last.item) && finishedTurnAfter(messages, last.callId)) return null;
 	return { runId: last.runId, item: last.item, of: last.of, done };
+}
+
+/** A finished assistant turn after the call's message: the run was left (phase 6 plan ruling 3). */
+function finishedTurnAfter(messages: readonly LhMessage[], callId: string): boolean {
+	const at = messages.findIndex((m) => (m as { role?: string }).role === "assistant" && (m as AssistantMessage).content?.some((b) => b.type === "toolCall" && b.id === callId));
+	return messages.slice(at + 1).some((m) => (m as { role?: string }).role === "assistant" && (m as { stopReason?: string }).stopReason === "stop");
 }
 
 /** The chat header's label while a run is unfinished (phase 3 ruling 5). */
@@ -147,7 +155,8 @@ export function quizEnd(items: QuizItem[], runId: string, attempts: QuizItem[] =
 	const start = Math.min(...tried.map((i) => i.posedAt));
 	const end = Math.max(...tried.map((i) => i.gradedAt));
 	const min = minutesOf(Math.floor((end - start) / 1000));
-	const parts = [`${right} of ${last.of} right`, errors ? plural(errors, "confident error") : "", `${min} min`];
+	const skipped = last.of - run.length;
+	const parts = [`${right} of ${run.length} right`, skipped > 0 ? `${skipped} skipped` : "", errors ? plural(errors, "confident error") : "", `${min} min`];
 	return { lines: [parts.filter(Boolean).join(" · ")], callId: tried.at(-1)!.callId };
 }
 
