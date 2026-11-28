@@ -410,3 +410,23 @@ test("Enter-switch while a turn runs waits, then serves a concept card when the 
 		assert.equal(g.api.queued, false);
 	} finally { await g.done(); }
 });
+
+// Phase 6 plan Task 6.
+test("a queued next behind a revealed concept card is sent when the reply ends", async () => {
+	const { newConceptPose, newConceptResult } = await import("../src/core/concept.ts");
+	const cpose = { id: "algo.alpha", cue: "near", mode: "recall", probe: "Why?", hintAvailable: false } as never;
+	const cp = newConceptPose("call_concept_q1", cpose) as unknown as LhMessage;
+	const cr = newConceptResult("call_concept_q1", { pose: cpose, answer: "x", conf: 50, secs: 9, hints: 0, failures: 0, graded: { outcome: "solved", rating: 3, feedback: "Right: x.", miss: null, target: "t", key: "k", title: "T" } } as never) as unknown as LhMessage;
+	const msgs = [cp, cr];
+	const g = harness({ messages: msgs, review: true });
+	await g.render(msgs, true);
+	try {
+		await act(async () => { g.api.requestNext(); });
+		assert.equal(g.api.queued, true);
+		await g.render(msgs, false);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.ok(g.api.concepts.revealed, "the concept card is the revealed one");
+		assert.equal(g.api.queued, false, "the queue drained");
+		assert.equal(g.posts.length, 1);
+	} finally { await g.done(); }
+});

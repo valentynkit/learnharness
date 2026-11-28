@@ -33,7 +33,9 @@ export function AnsweredCard({
 }) {
 	const answer = answerForPresentation(savedAnswer, input);
 	const isGuess = answer.questionType === "predict";
-	const missed = !isGuess && (answer.correct === false || answer.dontKnow);
+	// One predicate for the verdict and the Why: only a stated right answer is right.
+	const right = answer.correct === true;
+	const missed = !isGuess && (!right || !!answer.dontKnow);
 	// A missed check opens its Why; a right one and a guess keep it folded; his toggle
 	// (or `w`) wins (spec 2026-11-28 coherent UX §7a).
 	const [whyToggled, setWhyOpen] = useState<boolean | null>(null);
@@ -69,8 +71,8 @@ export function AnsweredCard({
 	const descByIndex = new Map((askInput?.options ?? []).map((o, i) => [i + 1, o.description]));
 	// The verdict row (spec 2026-11-28 coherent UX §5.1): a guess stays neutral; a prediction
 	// answered Don't know says so (phase 2 ruling 1). Calibration only when off (rating.ts).
-	const verdict = answer.dontKnow ? VERDICT.dontKnow : isGuess ? VERDICT.guess : answer.correct ? VERDICT.right : VERDICT.missed;
-	const offBy = isQuiz && !isGuess && !answer.dontKnow && answer.confidence != null ? calibration(answer.correct === true, answer.confidence) : null;
+	const verdict = answer.dontKnow ? VERDICT.dontKnow : isGuess ? VERDICT.guess : right ? VERDICT.right : VERDICT.missed;
+	const offBy = isQuiz && !isGuess && !answer.dontKnow && answer.confidence != null ? calibration(right, answer.confidence) : null;
 	const cal = offBy ? { text: offBy.text, tone: (offBy.tone === "again" ? "miss" : "neutral") as ResultTone } : undefined;
 
 	return (

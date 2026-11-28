@@ -1,8 +1,8 @@
 "use client";
 
-import { FoldRow, ResultHeader, type FoldRowItem } from "@/components/kit";
+import { FoldRow, Notice, ResultHeader, type FoldRowItem } from "@/components/kit";
 import { RequiredPoints } from "@/components/required-points";
-import { ROLE, type ResultTone } from "@/lib/type-roles";
+import { ROLE } from "@/lib/type-roles";
 import { GLOSSARY, backIn, calibration, ratingMeta, ratingTone, splitNote, type RevealModel } from "@/src/core";
 
 const READ = `max-w-[70ch] ${ROLE.reading}`;
@@ -38,9 +38,10 @@ export function ReviewReveal({ model, now = new Date(), noteOpen, onToggleNote }
 				chip={{ tone: ratingTone(meta.tone), word: meta.word }}
 				meaning={meta.meaning || undefined}
 				back={back}
-				calibration={cal ? { text: cal.text, tone: (cal.tone === "again" ? "miss" : "neutral") as ResultTone } : undefined}
+				calibration={cal ? { text: cal.text, tone: cal.tone === "again" ? "miss" : "neutral" } : undefined}
 			/>
 			<p className={`font-medium ${ROLE.reading}`}>{model.title}</p>
+			{model.graderOut && <Notice level="warn" text="Grader unavailable, so your typed answer was not graded." />}
 			{(model.rows.length > 0 || model.onYourAnswer) && (
 				<dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[7rem_1fr]">
 					{model.rows.map((r) => (

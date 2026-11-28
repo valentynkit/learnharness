@@ -22,6 +22,9 @@ describe("type roles", () => {
 	it("reads at his reading size, in the prose face", () => {
 		assert.match(ROLE.reading, /font-prose/);
 		assert.match(ROLE.reading, /--lh-prose-size/);
+		// His line height too, from Settings (phase 6 plan Task 6).
+		assert.match(ROLE.reading, /leading-\[var\(--lh-prose-leading\)\]/);
+		assert.match(ROLE.hisWords, /leading-\[var\(--lh-prose-leading\)\]/);
 		assert.doesNotMatch(Object.values(ROLE).join(" "), /text-\[15px\]/);
 	});
 	it("keeps his words readable, never italic", () => {

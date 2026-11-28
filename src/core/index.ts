@@ -47,6 +47,7 @@ export {
 	flashDeckOpen,
 	flashRunStats,
 	isFlashPose,
+	JUDGE_OUT,
 	newFlashContextMarker,
 	newFlashEndMarker,
 	newFlashPose,

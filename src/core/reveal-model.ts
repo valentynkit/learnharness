@@ -1,6 +1,6 @@
 /** The Review reveal's view model, one shape for both decks (learning spec 2026-11-28 review reveal). Pure. */
 import type { ConceptResultDetails } from "./concept.ts";
-import type { FlashResultDetails } from "./flash.ts";
+import { JUDGE_OUT, type FlashResultDetails } from "./flash.ts";
 import { GLOSSARY } from "./glossary.ts";
 
 /** A note's labels on their own lines; old notes say Held/Gap, new ones Right/Missing (spec 2026-11-28 coherent UX §7a.5). */
@@ -26,6 +26,8 @@ export interface RevealModel {
 	/** v2: the key and why, folded; replaces the v1 whole idea. */
 	keyWhy?: { key: string; why: string };
 	hisWords?: string;
+	/** The recall judge was out, so his typed answer was not graded. */
+	graderOut?: boolean;
 }
 
 export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
@@ -56,7 +58,7 @@ export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 		...(g.next ? { next: g.next } : {}),
 		title: g.title,
 		rows,
-		...(g.feedback ? { onYourAnswer: g.feedback } : {}),
+		...(g.feedback && !d.surrendered ? { onYourAnswer: g.feedback } : {}),
 		answer: d.surrendered ? GLOSSARY.dontKnow : d.answer || undefined,
 		...(g.key !== g.target ? { wholeIdea: g.key } : {}),
 		...(d.note && (g.outcome === "solved" || g.outcome === "solved_with_hints") ? { note: d.note } : {}),
@@ -80,7 +82,7 @@ export function flashReveal(d: FlashResultDetails): RevealModel | null {
 		...(a.next ? { next: a.next } : {}),
 		title: a.title,
 		rows,
-		...(d.recall && d.recallWhy ? { onYourAnswer: d.recallWhy } : {}),
+		...(d.recall && d.recallWhy === JUDGE_OUT ? { graderOut: true } : d.recall && d.recallWhy ? { onYourAnswer: d.recallWhy } : {}),
 		...(d.said ? { answer: d.said } : {}),
 		...(d.note && a.correct ? { note: d.note } : {}),
 	};

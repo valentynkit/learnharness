@@ -47,7 +47,13 @@ function useShortWindow(): boolean {
 }
 
 const NAME = { problems: MODE.problemCards, concepts: MODE.conceptCards } as const;
-const SET_HINT = "As many cards as fit in 12 min (problems) / 15 min (concepts) at your usual pace. More are optional.";
+/** What "today's set" means, with the configured minutes when the CLI sends them. */
+function setHint(t: TodayBlock): string {
+	const p = t.problems.budget_minutes;
+	const c = t.concepts.budget_minutes;
+	const fit = p && c ? `${p} min (problems) / ${c} min (concepts)` : "your daily minutes";
+	return `As many cards as fit in ${fit} at your usual pace. More are optional.`;
+}
 
 /** A deck's bar cells: today's set first (results, then to do), cards past the set after the divider. */
 export function deckCells(d: DeckBlock): { set: Outcome[]; extra: Outcome[] } {
@@ -57,11 +63,11 @@ export function deckCells(d: DeckBlock): { set: Outcome[]; extra: Outcome[] } {
 	return { set, extra: results.slice(d.plan) };
 }
 
-function deckText(d: DeckBlock): React.ReactNode {
+function deckText(d: DeckBlock, hint: string): React.ReactNode {
 	if (d.state === "empty") return "nothing due";
 	if (d.state === "paused") return REWRITE_LINE;
 	const extra = Math.max(0, d.done - d.plan);
-	if (d.state === "in_plan") return <>{d.done} of {d.plan} in <span title={SET_HINT}>today's set</span></>;
+	if (d.state === "in_plan") return <>{d.done} of {d.plan} in <span title={hint}>today's set</span></>;
 	return (
 		<>
 			<span className="text-foreground">✓ {Math.min(d.done, d.plan)} of {d.plan} done</span>
@@ -130,7 +136,7 @@ export function TodayPanel({
 	} else {
 		title = <>Daily review <span className="font-normal text-foreground">✓ done · {cards} cards · {spent} min</span></>;
 		if (left > 0) {
-			status = <span title={SET_HINT}>Today's set done · more are optional</span>;
+			status = <span title={setHint(today)}>Today's set done · more are optional</span>;
 			action = (
 				<button type="button" data-testid="more-review" disabled={busy} onClick={onStart} className="text-muted-foreground transition-colors hover:text-foreground cursor-pointer disabled:cursor-default disabled:opacity-50">
 					Review more (optional)
@@ -154,7 +160,7 @@ export function TodayPanel({
 							<div key={n} className="flex flex-wrap items-center gap-x-3 gap-y-1">
 								<span className="w-[6.75rem] shrink-0 text-foreground">{NAME[n]}</span>
 								<ResultBar set={c.set} extra={c.extra} className="order-last basis-full @md:order-none @md:basis-auto @md:flex-1" />
-								<span className="ml-auto tabular-nums">{deckText(d)}</span>
+								<span className="ml-auto tabular-nums">{deckText(d, setHint(today))}</span>
 							</div>
 						);
 					})}

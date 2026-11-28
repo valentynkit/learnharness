@@ -19,6 +19,8 @@ export interface DeckBlock {
 	/** Sum of today's answer times, seconds. */
 	secs: number;
 	state: DeckState;
+	/** The deck's configured minutes (lanes.toml); absent from older CLIs. */
+	budget_minutes?: number;
 }
 
 export interface PracticeBlock {

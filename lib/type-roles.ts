@@ -2,8 +2,8 @@
  *  prose at his reading size; his own words are slightly softer, never italic; mono is chrome only. */
 
 export const ROLE = {
-	reading: "font-prose text-[length:var(--lh-prose-size)] leading-relaxed text-foreground",
-	hisWords: "font-prose text-[length:var(--lh-prose-size)] leading-relaxed text-foreground/80",
+	reading: "font-prose text-[length:var(--lh-prose-size)] leading-[var(--lh-prose-leading)] text-foreground",
+	hisWords: "font-prose text-[length:var(--lh-prose-size)] leading-[var(--lh-prose-leading)] text-foreground/80",
 	label: "font-ui text-xs text-muted-foreground",
 	eyebrow: "font-ui text-xs uppercase tracking-wide text-muted-foreground",
 	chrome: "font-ui text-xs text-muted-foreground",

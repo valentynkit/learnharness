@@ -2492,7 +2492,7 @@ function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
-							{review && <ReviewProgress today={flash.today} error={flash.todayError} chatDate={reviewDate} deck={flash.activeDeck} onStartReview={() => void startTodayReview().then((t) => window.location.assign(t))} />}
+							{review && <ReviewProgress today={flash.today} error={flash.todayError} chatDate={reviewDate} deck={flash.activeDeck} onStartReview={() => startTodayReview().then((t) => window.location.assign(t))} />}
 							{flash.concepts.owns && !pending ? (
 								<ConceptDock
 									chatId={chatId}

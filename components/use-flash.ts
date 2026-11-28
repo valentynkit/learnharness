@@ -148,7 +148,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		// The reply posed something he must answer first: next would be refused, so the queue gives up.
 		if (pendingQuestionOf(nativeMessages as never) || activeProblemOf(nativeMessages as never)) return setQueued(false);
 		// A revealed card is answered, so next is valid behind it; only an unanswered card blocks.
-		if (pending || concepts.owns) return;
+		if (pending || concepts.pending) return;
 		setQueued(false);
 		if (queued === "switch") return switchRef.current();
 		void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"));

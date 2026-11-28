@@ -5,7 +5,7 @@ import { ReviewReveal } from "@/components/review-reveal";
 import { ConfidenceControl, FooterKeys, Key, Notice } from "@/components/kit";
 import { ROLE } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
-import { GLOSSARY, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
+import { GLOSSARY, JUDGE_OUT, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
 export interface FlashDockProps {
@@ -31,7 +31,6 @@ export interface FlashDockProps {
 	loadingNext?: boolean;
 }
 
-const JUDGE_OUT = "grader unavailable";
 const draftKey = (toolCallId: string) => `lh.flashDraft.${toolCallId}`;
 
 function readDraft(toolCallId: string): string {

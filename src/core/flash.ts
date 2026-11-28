@@ -12,6 +12,9 @@ import { FLASH_MODEL_STAMP, FLASH_TOOL, isFlashPoseMessage, newMessageId, type L
 // Defined in native-messages.ts (its fold needs them); re-exported here.
 export { FLASH_MODEL_STAMP, FLASH_TOOL };
 
+/** The recall verdict stored when the recall judge was out: his typed answer stayed ungraded. */
+export const JUDGE_OUT = "grader unavailable";
+
 /** The learning CLI's `next` item. */
 export interface FlashItem {
 	token: string;

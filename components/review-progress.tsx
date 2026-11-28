@@ -53,14 +53,26 @@ export function ReviewProgress({
 	deck?: DeckName;
 	/** The chat's local date; a different `today.date` means midnight passed. */
 	chatDate?: string;
-	/** A stale Review chat's next action: open today's Review. */
-	onStartReview?: () => void;
+	/** A stale Review chat's next action: open today's Review. One start at a time; a rejection shows. */
+	onStartReview?: () => Promise<void>;
 	/** Forces the layout; absent, the line measures its own width. */
 	compact?: boolean;
 	conceptsEnabled?: boolean;
 }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const [narrow, setNarrow] = useState(false);
+	const starting = useRef(false);
+	const [startFailed, setStartFailed] = useState(false);
+	const startReview = () => {
+		if (!onStartReview || starting.current) return;
+		starting.current = true;
+		setStartFailed(false);
+		onStartReview()
+			.catch(() => setStartFailed(true))
+			.finally(() => {
+				starting.current = false;
+			});
+	};
 	useEffect(() => {
 		const el = ref.current;
 		if (!el || typeof ResizeObserver === "undefined") return;
@@ -79,7 +91,8 @@ export function ReviewProgress({
 	if (chatDate && today.date !== chatDate) {
 		return (
 			<div data-testid="review-progress" className="px-4 pt-3">
-				<Notice level="info" text="A new day." action={onStartReview ? { label: "Start review", onClick: onStartReview } : undefined} />
+				<Notice level="info" text="A new day." action={onStartReview ? { label: "Start review", onClick: startReview } : undefined} />
+				{startFailed && <Notice level="error" text="Could not start the review. Try again, or start it from home." />}
 				{!onStartReview && <span className={line}> Start review</span>}
 			</div>
 		);

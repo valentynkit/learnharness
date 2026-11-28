@@ -146,3 +146,16 @@ describe("review chat lookup", () => {
 		assert.equal(posts, 0);
 	});
 });
+
+// Phase 6 plan Task 6: the set hint says the configured minutes.
+describe("set hint", () => {
+	it("reads each deck's budget minutes", () => {
+		const html = render({ today: block({ state: "in_plan", budget_minutes: 20 }, { state: "in_plan", budget_minutes: 23 }) });
+		assert.match(html, /title="As many cards as fit in 20 min \(problems\) \/ 23 min \(concepts\) at your usual pace\. More are optional\."/);
+		assert.ok(!html.includes("12 min (problems)"));
+	});
+	it("without budgets it names no minutes", () => {
+		const html = render();
+		assert.match(html, /title="As many cards as fit in your daily minutes at your usual pace\. More are optional\."/);
+	});
+});
