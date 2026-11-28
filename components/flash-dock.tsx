@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReviewReveal } from "@/components/review-reveal";
+import { FooterKeys, Notice } from "@/components/kit";
+import { ROLE } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
+import { GLOSSARY, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
 import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
@@ -258,7 +260,14 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 				stepConf(e.key === "ArrowLeft" ? -1 : 1);
 				return;
 			}
-			if (!s.optionsOpen) return;
+			if (!s.optionsOpen) {
+				// Esc left the recall box: Enter brings the caret back, it never checks from outside.
+				if (e.key === "Enter" && textRef.current) {
+					e.preventDefault();
+					textRef.current.focus();
+				}
+				return;
+			}
 			if (e.key === "Enter") {
 				e.preventDefault();
 				s.submitChoice();
@@ -279,9 +288,9 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 
 	return (
 		<div data-testid="flash-dock" className="flex flex-col gap-3 px-4 py-3">
-			<div className={label}>Flash</div>
-			<p className="font-prose text-sm">{item.gist}</p>
-			<p className="font-prose text-sm text-muted-foreground">{item.phrasing}</p>
+			<div className={ROLE.eyebrow}>Problem card</div>
+			<p className={ROLE.reading}>{item.gist}</p>
+			<p className={ROLE.reading}>{item.phrasing}</p>
 			{item.recall && !fallback && (
 				<>
 					<textarea
@@ -304,22 +313,27 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 								stepConf(e.key === "ArrowLeft" ? -1 : 1);
 							}
 						}}
-						className="min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+						className={`min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring ${ROLE.hisWords}`}
 					/>
 					<ConfidenceSlider idx={confIdx} onChange={setConfIdx} />
 					<div className="flex items-center justify-between">
 						<button type="button" data-testid="flash-no-idea" disabled={busy} onClick={() => void submitRecall(true)} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							No idea, show options
+							{GLOSSARY.showOptions}
 						</button>
-						<span className="font-ui text-xs text-muted-foreground">{busy ? "Checking…" : <><span className={keyChip}>Enter</span> check</>}</span>
+						{busy ? <span className={ROLE.chrome}>Checking…</span> : <FooterKeys keys={[{ k: "Enter", label: "check" }, { k: "Alt+←/→", label: GLOSSARY.confidence.toLowerCase() }]} />}
 					</div>
 				</>
 			)}
-			{fallback?.said && <p className="font-prose text-sm italic text-muted-foreground">You said: {fallback.said}</p>}
+			{fallback?.said && (
+				<div>
+					<div className={ROLE.label}>{GLOSSARY.yourAnswer}</div>
+					<p className={`whitespace-pre-wrap ${ROLE.hisWords}`}>{fallback.said}</p>
+				</div>
+			)}
 			{fallback?.recallWhy === JUDGE_OUT && (
-				<p data-testid="flash-judge-out" className="font-ui text-xs text-muted-foreground">
-					Grader unavailable, so your typed answer is not graded. Pick an option: this counts as a choice-only review.
-				</p>
+				<div data-testid="flash-judge-out">
+					<Notice level="info" text="Grader unavailable, so your typed answer is not graded. Pick an option: this counts as a choice-only review." />
+				</div>
 			)}
 			{optionsOpen && (
 				<>
@@ -334,7 +348,7 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 									aria-checked={on}
 									data-testid={`flash-option-${o.n}`}
 									onClick={() => toggle(o.n)}
-									className={cn("flex items-start gap-2 rounded-lg border px-3 py-1.5 text-left font-prose text-sm transition-colors hover:bg-accent", on && "border-foreground bg-accent")}
+									className={cn("flex items-start gap-2 rounded-lg border px-3 py-1.5 text-left transition-colors hover:bg-accent", ROLE.reading, on && "border-foreground bg-accent")}
 								>
 									<span className={keyChip}>{o.n}</span>
 									<span>{o.text}</span>
@@ -350,19 +364,19 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 								setDontKnow((d) => !d);
 								setPicks([]);
 							}}
-							className={cn("flex items-start gap-2 rounded-lg border px-3 py-1.5 text-left font-prose text-sm text-muted-foreground transition-colors hover:bg-accent", dontKnow && "border-foreground bg-accent")}
+							className={cn("flex items-start gap-2 rounded-lg border px-3 py-1.5 text-left transition-colors hover:bg-accent", ROLE.reading, "text-muted-foreground", dontKnow && "border-foreground bg-accent")}
 						>
 							<span className={keyChip}>0</span>
-							<span>Don't know</span>
+							<span>{GLOSSARY.dontKnow}</span>
 						</button>
 					</div>
 					<ConfidenceSlider idx={confIdx} onChange={setConfIdx} disabled={dontKnow} />
-					<div className="flex justify-end font-ui text-xs text-muted-foreground">
-						<span className={keyChip}>Enter</span>&nbsp;submit
+					<div className="flex justify-end">
+						<FooterKeys keys={[{ k: `1-${item.options.length}`, label: "pick" }, { k: "0", label: GLOSSARY.dontKnow }, { k: "Enter", label: "submit" }]} />
 					</div>
 				</>
 			)}
-			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{error && <Notice level="error" text={error} />}
 			<div className="flex justify-end font-ui text-xs text-muted-foreground">
 				<button type="button" data-testid="flash-end" onClick={onEnd} className="hover:text-foreground">
 					<span className={keyChip}>q</span> stop
@@ -445,22 +459,26 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 					className="h-8 w-full rounded-lg border bg-background px-3 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				/>
 			)}
-			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{error && <Notice level="error" text={error} />}
 			{handoff && today && <ReviewHandoff today={today} conceptsEnabled={conceptsEnabled} />}
 			{loadingNext && <p data-testid="flash-next-status" className="font-ui text-xs text-muted-foreground">Loading next…</p>}
-			<div className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="flash-footer">
-				{!handoff && <span><span className={keyChip}>Enter</span> next</span>}
-				{!hideExplain && <span><span className={keyChip}>e</span> explain</span>}
-				{miss && <span><span className={keyChip}>s</span> similar</span>}
-				<span><span className={keyChip}>c</span> code</span>
-				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
-				{hasNote && <span><span className={keyChip}>n</span> note</span>}
+			<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="flash-footer">
+				<FooterKeys
+					keys={[
+						{ k: "Enter", label: "next", show: !handoff },
+						{ k: "e", label: "explain", show: !hideExplain },
+						{ k: "s", label: "similar", show: miss },
+						{ k: "c", label: "code" },
+						{ k: "b", label: flagged ? "flagged" : "flag" },
+						{ k: "n", label: "note", show: hasNote },
+					]}
+				/>
 				{sw && (
 					<button type="button" data-testid="flash-switch" onClick={onSwitch} className="hover:text-foreground">
 						<span className={keyChip}>d</span> {sw.name} · {sw.left} left
 					</button>
 				)}
-				{!handoff && <span><span className={keyChip}>q</span> stop</span>}
+				{!handoff && <FooterKeys keys={[{ k: "q", label: "stop" }]} />}
 			</div>
 		</div>
 	);

@@ -450,3 +450,55 @@ test("Enter past the problem plan with concepts in plan goes to concepts; k stay
 		assert.deepEqual(log, ["switch", "next"]);
 	} finally { await done(); }
 });
+
+// Phase 4: the problem-card dock on the foundation (spec 2026-11-28 coherent UX §5.4).
+test("recall step: Problem card eyebrow, Show options, reading text, no No idea", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const t = host.textContent!;
+		assert.match(t, /Problem card/);
+		assert.match(t, /Show options/);
+		assert.doesNotMatch(t, /No idea/);
+		assert.match(host.innerHTML, /--lh-prose-size/);
+		assert.doesNotMatch(host.innerHTML, /text-destructive|font-prose text-sm/);
+	} finally { await done(); }
+});
+
+test("options step reads Don't know; the grader outage is an info notice", async () => {
+	setup({ recall: { recall: "ungraded", fallback: true } });
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = host.querySelector<HTMLInputElement>('[data-testid="flash-recall-input"]')!;
+		input.value = "x";
+		await keyOn(input, "Enter");
+		assert.match(host.textContent!, /Don't know/);
+		assert.equal(host.querySelector('[data-testid="flash-judge-out"] [data-testid="notice"]')?.getAttribute("data-level"), "info");
+		assert.doesNotMatch(host.textContent!, /You said/);
+	} finally { await done(); }
+});
+
+test("Esc leaves the recall box and Enter brings focus back without checking", async () => {
+	const calls = setup();
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = host.querySelector<HTMLTextAreaElement>('[data-testid="flash-recall-input"]')!;
+		// linkedom tracks no focus: spy on the calls instead.
+		let focused = 0;
+		input.focus = () => { focused++; };
+		await key("Enter");
+		assert.equal(focused, 1, "Enter outside the box refocuses it");
+		assert.equal(calls.length, 0, "and checks nothing");
+	} finally { await done(); }
+});
+
+test("the reveal footer is the shared key row", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: details() } }));
+	try {
+		const footer = host.querySelector('[data-testid="flash-footer"]')!;
+		assert.ok(footer.querySelector('[data-testid="footer-keys"]'));
+		assert.match(footer.textContent!, /next/);
+		assert.match(footer.textContent!, /code/);
+	} finally { await done(); }
+});
