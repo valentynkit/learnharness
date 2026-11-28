@@ -204,6 +204,7 @@ describe("/api/concepts", () => {
 		const line = gradeLine();
 		assert.match(line, /--outcome solved --hints 0 --conf 50 --secs 40/);
 		assert.match(line, /--grader app:script/);
+		assert.ok(!/--miss/.test(line));
 		assert.match(line, /--iid a\.one-3 --format pick/);
 		assert.match(line, /--points \[\{"point":"taller","hit":true,"note":""\}\]/);
 		const wrongId = newChat();
@@ -385,6 +386,7 @@ describe("/api/concepts", () => {
 		await answer(id, first.toolCallId, { answer: "smaller" });
 		assert.equal(calls.grade, 0);
 		assert.match(gradeLine(), /--outcome solved_with_hints --hints 1 .*--grader app:script/);
+		assert.ok(!/--miss/.test(gradeLine()), "a right pick has no miss");
 		const w = await start(exactOpts);
 		await json({ chatId: w.id, action: "options", toolCallId: w.first.toolCallId });
 		await answer(w.id, w.first.toolCallId, { answer: "taller" });

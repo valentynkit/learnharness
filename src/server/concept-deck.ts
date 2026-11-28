@@ -290,10 +290,11 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 			if (item.format === "predict" && points[0]) points[0] = { ...points[0], hit: !!exactOk };
 		}
 		outcome = shown ? (exactOk ? "solved_with_hints" : "wrong") : outcomeOf(item, points, trap, exactOk);
-		if (outcome !== "solved") {
+		// A miss is recorded only when something was missed; a right pick after revealed options has none.
+		const label = trap ?? points.find((p) => !p.hit)?.point;
+		if (label) {
 			// A wrong exact value is an execution miss even when the model saw nothing missed.
 			if (item.format === "predict" && !exactOk) cls ??= "execution";
-			const label = trap ?? points.find((p) => !p.hit)?.point ?? item.ask;
 			miss = `${cls ?? "structural"}: ${label}`;
 		}
 	}
