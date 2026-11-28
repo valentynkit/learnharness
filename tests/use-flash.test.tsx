@@ -218,10 +218,11 @@ test("the end line is two lines, singular for one item", async () => {
 	const root = createRoot(host);
 	try {
 		await act(async () => root.render(<FlashEndLine data={{ items: 1, minutes: 2 }} />));
-		const lines = [...host.querySelectorAll("[data-testid='flash-end-line'] > *")].map((n) => n.textContent);
-		assert.deepEqual(lines, ["1 item, 2 min"]);
+		// Through the shared end marker (spec 2026-11-28 coherent UX §5.6).
+		const first = () => host.querySelector("[data-testid='flash-end-line'] [data-testid='end-marker'] > *")!.textContent;
+		assert.equal(first(), "Problem cards done · 1 item, 2 min");
 		await act(async () => root.render(<FlashEndLine data={{ items: 3, minutes: 1 }} />));
-		assert.equal(host.querySelector("[data-testid='flash-end-line'] > *")!.textContent, "3 items, 1 min");
+		assert.equal(first(), "Problem cards done · 3 items, 1 min");
 	} finally { await act(async () => root.unmount()); host.remove(); }
 });
 
@@ -265,7 +266,7 @@ test("a later fetch after midnight shows new day", async () => {
 	await h.render([pose]);
 	try {
 		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
-		assert.match(h.host.textContent!, /new day · Start review for today/);
+		assert.match(h.host.textContent!, /A new day\. ?Start review/);
 	} finally { await h.done(); }
 });
 

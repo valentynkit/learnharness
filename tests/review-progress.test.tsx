@@ -48,7 +48,9 @@ describe("ReviewProgress", () => {
 
 	it("a session across midnight says new day instead of resetting the bar", () => {
 		const html = renderToStaticMarkup(<ReviewProgress today={{ ...today, date: "2026-11-28" }} chatDate="2026-11-27" />);
-		assert.match(text(html), /new day · Start review for today/);
+		// A new day is a notice with its next action (spec 2026-11-28 coherent UX §5.6).
+		assert.match(html, /data-testid="notice"[^>]*data-level="info"/);
+		assert.match(text(html), /A new day\. Start review/);
 		assert.doesNotMatch(html, /review-cell/);
 	});
 
@@ -126,6 +128,8 @@ describe("end lines", () => {
 	it("the transcript line renders both", () => {
 		const html = renderToStaticMarkup(<FlashEndLine data={{ items: 19, minutes: 29, review: summaryOf(t) }} />);
 		assert.match(text(html), /Review done · Problem cards 15 · 11 from memory · Concept cards 4 · 3 from memory · 29 min/);
+		assert.equal(text(html).match(/Review done/g)?.length, 1, "EndMarker adds the mode once");
+		assert.match(html, /data-testid="end-marker"/);
 		assert.match(text(html), /Remember: Rotate in place/);
 		assert.doesNotMatch(html, /warmup/);
 	});

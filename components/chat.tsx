@@ -22,7 +22,7 @@ import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { Separator } from "@/components/ui/separator";
 import { AnsweredCard } from "@/components/answered-card";
 import { FeedbackNote } from "@/components/feedback-note";
-import { MODE, feedbackLayout, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
+import { MODE, feedbackLayout, learnTopicClosed, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
 import { EndMarker } from "@/components/kit";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { artifactRenderers } from "@/components/artifacts";
@@ -65,6 +65,7 @@ import { PracticeDock } from "@/components/practice-dock";
 import { FlashDock } from "@/components/flash-dock";
 import { ConceptDock } from "@/components/concept-dock";
 import { ReviewProgress } from "@/components/review-progress";
+import { startTodayReview } from "@/components/review-chat";
 import { ConceptCardLine, FlashCardLine, FlashEndLine, FlashPoseRow, isFlashOnly } from "@/components/flash-card-line";
 import { useFlash } from "@/components/use-flash";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
@@ -591,6 +592,8 @@ export function Chat({
 	const feedbackSlots = useMemo(() => feedbackLayout(messages), [messages]);
 	// A finished quiz run's end line, after its last item (spec 2026-11-28 coherent UX §5.2).
 	const quizEnds = useMemo(() => quizEndsByCall(nativeMessages, chatId), [nativeMessages, chatId]);
+	// A Learn session's close, after the message that closes its topic (spec 2026-11-28 coherent UX §5.6).
+	const learnEnd = useMemo(() => (kind === "practice" ? null : learnTopicClosed(nativeMessages)), [kind, nativeMessages]);
 
 	const [composerDraftRevision, setComposerDraftRevision] = useState(0);
 	/* The composer draft ref is synchronous, so sends and dictation flushes
@@ -1709,6 +1712,7 @@ export function Chat({
 										</MessageContent>
 									</Message>
 									)}
+									{learnEnd?.messageId === m.id && <EndMarker mode={MODE.learn} lines={["the debrief runs when you close the app"]} />}
 								</Fragment>
 							))}
 
@@ -2490,7 +2494,7 @@ function DockOverlay({
 							key={mode}
 							className={mode === initialModeRef.current ? "flow-root" : "flow-root dock-variant"}
 						>
-							{review && <ReviewProgress today={flash.today} error={flash.todayError} chatDate={reviewDate} deck={flash.activeDeck} />}
+							{review && <ReviewProgress today={flash.today} error={flash.todayError} chatDate={reviewDate} deck={flash.activeDeck} onStartReview={() => void startTodayReview().then((t) => window.location.assign(t))} />}
 							{flash.concepts.owns && !pending ? (
 								<ConceptDock
 									chatId={chatId}

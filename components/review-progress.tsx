@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Notice } from "@/components/kit";
 import { cn } from "@/lib/utils";
 import { handoffOf, REWRITE_LINE, switchOf, type DeckBlock, type TodayBlock } from "@/src/core";
 
@@ -43,6 +44,7 @@ export function ReviewProgress({
 	error,
 	deck = "problems",
 	chatDate,
+	onStartReview,
 	compact,
 	conceptsEnabled = CONCEPTS_ENABLED,
 }: {
@@ -51,6 +53,8 @@ export function ReviewProgress({
 	deck?: DeckName;
 	/** The chat's local date; a different `today.date` means midnight passed. */
 	chatDate?: string;
+	/** A stale Review chat's next action: open today's Review. */
+	onStartReview?: () => void;
 	/** Forces the layout; absent, the line measures its own width. */
 	compact?: boolean;
 	conceptsEnabled?: boolean;
@@ -74,8 +78,9 @@ export function ReviewProgress({
 	}
 	if (chatDate && today.date !== chatDate) {
 		return (
-			<div data-testid="review-progress" className={cn(line, "px-4 pt-3")}>
-				new day · Start review for today
+			<div data-testid="review-progress" className="px-4 pt-3">
+				<Notice level="info" text="A new day." action={onStartReview ? { label: "Start review", onClick: onStartReview } : undefined} />
+				{!onStartReview && <span className={line}> Start review</span>}
 			</div>
 		);
 	}
