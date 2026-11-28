@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ToolContentResponse } from "@/components/ai-elements/message";
 import { ReviewReveal } from "@/components/review-reveal";
 import { cn } from "@/lib/utils";
 import {
 	CONFIDENCE_STOPS,
+	GLOSSARY,
 	DEFAULT_CONFIDENCE_INDEX,
 	PAUSE_AFTER_FAILURES,
 	conceptReveal,
@@ -16,6 +18,13 @@ import {
 } from "@/src/core";
 import { ConfidenceSlider, keyChip, label, typingTarget } from "@/components/flash-dock";
 import { conceptCall } from "@/components/use-concepts";
+
+const FLAG_REASONS = [
+	{ reason: "unclear", text: "Question unclear" },
+	{ reason: "key-wrong", text: "Answer key wrong" },
+	{ reason: "misjudged", text: "Grader misjudged me" },
+	{ reason: "missed", text: "Fine, I missed" },
+] as const;
 
 export interface ConceptDockProps {
 	chatId: string;
@@ -62,6 +71,7 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	const [hint, setHint] = useState(pose.hint ?? "");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const [options, setOptions] = useState<string[] | undefined>(pose.options);
 	const locked = useRef(false);
 	const draftDone = useRef(false);
 	// Answer time runs from the pose message, so a reload does not shorten it.
@@ -100,6 +110,16 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 		if (!answer) return;
 		void send({ action: "answer", answer, conf: CONFIDENCE_STOPS[confIdx], secs: secs() });
 	};
+	const showOptions = async () => {
+		if (options || busy) return;
+		const r = await conceptCall({ chatId, toolCallId, action: "options" });
+		if (r.ok && Array.isArray(r.json.options)) setOptions(r.json.options as string[]);
+		else setError(String(r.json.error ?? "options unavailable"));
+	};
+	const pickOption = (i: number) => {
+		const text = options?.[i];
+		if (text) void send({ action: "answer", answer: text, conf: CONFIDENCE_STOPS[confIdx], secs: secs() });
+	};
 	const askHint = async () => {
 		if (hint || busy) return;
 		const r = await conceptCall({ chatId, toolCallId, action: "hint" });
@@ -108,8 +128,8 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	};
 	const stepConf = (d: number) => setConfIdx((i) => Math.max(0, Math.min(CONFIDENCE_STOPS.length - 1, i + d)));
 
-	const state = useRef({ onEnd });
-	state.current = { onEnd };
+	const state = useRef({ onEnd, pickOption });
+	state.current = { onEnd, pickOption };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -125,6 +145,9 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 				e.preventDefault();
 				stepConf(e.key === "ArrowLeft" ? -1 : 1);
+			} else if (/^[1-4]$/.test(e.key)) {
+				e.preventDefault();
+				state.current.pickOption(Number(e.key) - 1);
 			}
 		};
 		window.addEventListener("keydown", onKey);
@@ -134,46 +157,68 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	return (
 		<div data-testid="concept-dock" className="flex flex-col gap-3 px-4 py-3">
 			<div className={label}>Concept</div>
-			<p data-testid="concept-probe" className="font-prose text-sm">{pose.probe}</p>
+			{pose.setup && <ToolContentResponse className="lh-prose text-lg">{pose.setup}</ToolContentResponse>}
+			{pose.code && <ToolContentResponse>{`\`\`\`${pose.lang ?? ""}\n${pose.code}\n\`\`\``}</ToolContentResponse>}
+			<p data-testid="concept-probe" className="font-prose text-lg leading-snug">{pose.probe}</p>
+			{pose.give && pose.give.length > 0 && (
+				<p data-testid="concept-give" className="font-ui text-sm text-muted-foreground">{GLOSSARY.give}: {pose.give.join(" · ")}</p>
+			)}
 			{hint && <p data-testid="concept-hint-text" className="font-prose text-sm italic text-muted-foreground">Hint: {hint}</p>}
-			<textarea
-				autoFocus
-				ref={(el) => {
-					textRef.current = el;
-					if (el) boxNode.current = el;
-				}}
-				disabled={busy}
-				rows={4}
-				placeholder="Answer in your words. Enter checks, Shift+Enter new line, Alt+H hint, Alt+arrows confidence"
-				data-testid="concept-answer"
-				onChange={(e) => writeDraft(toolCallId, e.target.value)}
-				onKeyDown={(e) => {
-					if (e.key === "Enter" && !e.shiftKey) {
-						e.preventDefault();
-						submit();
-					} else if (e.altKey && e.code === "KeyH") {
-						e.preventDefault();
-						if (pose.hintAvailable) void askHint();
-					} else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-						e.preventDefault();
-						stepConf(e.key === "ArrowLeft" ? -1 : 1);
-					}
-				}}
-				className="min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-			/>
+			{options ? (
+				<div className="flex flex-col gap-2" data-testid="concept-options">
+					{options.map((o, i) => (
+						<button key={o} type="button" data-testid="concept-option" disabled={busy} onClick={() => pickOption(i)} className="flex items-baseline gap-2 rounded-lg border bg-background px-3 py-2 text-left font-prose text-lg leading-snug hover:bg-muted">
+							<span className={keyChip}>{i + 1}</span>
+							{o}
+						</button>
+					))}
+				</div>
+			) : (
+				<textarea
+					autoFocus
+					ref={(el) => {
+						textRef.current = el;
+						if (el) boxNode.current = el;
+					}}
+					disabled={busy}
+					rows={4}
+					placeholder="Answer in your words. Enter checks, Shift+Enter new line, Alt+H hint, Alt+arrows confidence"
+					data-testid="concept-answer"
+					onChange={(e) => writeDraft(toolCallId, e.target.value)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter" && !e.shiftKey) {
+							e.preventDefault();
+							submit();
+						} else if (e.altKey && e.code === "KeyH") {
+							e.preventDefault();
+							if (pose.hintAvailable) void askHint();
+						} else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+							e.preventDefault();
+							stepConf(e.key === "ArrowLeft" ? -1 : 1);
+						}
+					}}
+					className="min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				/>
+			)}
 			<ConfidenceSlider idx={confIdx} onChange={setConfIdx} />
 			<div className="flex items-center justify-between">
 				<span className="flex gap-4">
-					<button type="button" data-testid="concept-no-idea" disabled={busy} onClick={() => void send({ action: "surrender", secs: secs() })} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-						No idea, show key
-					</button>
+					{pose.hasOptions && !options ? (
+						<button type="button" data-testid="concept-show-options" disabled={busy} onClick={() => void showOptions()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
+							No idea, show options
+						</button>
+					) : (
+						<button type="button" data-testid="concept-no-idea" disabled={busy} onClick={() => void send({ action: "surrender", secs: secs() })} className="font-ui text-xs text-muted-foreground hover:text-foreground">
+							No idea, show key
+						</button>
+					)}
 					{pose.hintAvailable && !hint && (
 						<button type="button" data-testid="concept-hint" disabled={busy} onClick={() => void askHint()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
 							Hint <span className={keyChip}>Alt+H</span>
 						</button>
 					)}
 				</span>
-				<span className="font-ui text-xs text-muted-foreground">{busy ? "Checking…" : <><span className={keyChip}>Enter</span> check</>}</span>
+				<span className="font-ui text-xs text-muted-foreground">{busy ? "Checking…" : options ? <><span className={keyChip}>1-{options.length}</span> choose</> : <><span className={keyChip}>Enter</span> check</>}</span>
 			</div>
 			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 			<div className="flex justify-end font-ui text-xs text-muted-foreground">
@@ -188,10 +233,10 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today, onHandoff }: ConceptDockProps & { revealed: NonNullable<ConceptDockProps["revealed"]> }) {
 	const { toolCallId, details } = revealed;
 	const g = details.graded;
-	const [noting, setNoting] = useState(false);
+	const [flagging, setFlagging] = useState(false);
+	const [voided, setVoided] = useState(!!details.voided);
 	const [noteOpen, setNoteOpen] = useState(false);
 	const hasNote = !!details.note && !!g && (g.outcome === "solved" || g.outcome === "solved_with_hints");
-	const [note, setNote] = useState("");
 	const [flagged, setFlagged] = useState(!!details.flagged);
 	const [error, setError] = useState("");
 	const retryable = !g && details.failures > 0 && details.failures < PAUSE_AFTER_FAILURES;
@@ -205,28 +250,34 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 		if (!r.ok) setError(String(r.json.error ?? "could not retry"));
 		else if (r.json.failed && r.json.error) setError(`Review unavailable: ${String(r.json.error)}`);
 	};
-	const saveNote = async () => {
-		const n = note.trim();
-		if (!n) return;
-		const r = await conceptCall({ chatId, toolCallId, action: "flag", note: n });
+	const flag = async (reason: string) => {
+		const r = await conceptCall({ chatId, toolCallId, action: "flag", reason });
 		if (!r.ok) {
 			setError(String(r.json.error ?? "could not flag"));
 			return;
 		}
 		setFlagged(true);
-		setNoting(false);
+		setVoided(!!r.json.voided);
+		setFlagging(false);
 	};
 
-	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote });
-	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote };
+	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged });
+	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
 			const f = fns.current;
+			if (f.flagging) {
+				if (e.key === "Escape") setFlagging(false);
+				else if (/^[1-4]$/.test(e.key)) void f.flag(FLAG_REASONS[Number(e.key) - 1]!.reason);
+				else return;
+				e.preventDefault();
+				return;
+			}
 			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
 			else if (e.key === "k" && f.pastPlan) f.onNext();
 			else if (e.key === "r" && f.retryable) void f.retry();
-			else if (e.key === "b" && f.graded) setNoting(true);
+			else if (e.key === "b" && f.graded && !f.flagged) setFlagging(true);
 			else if (e.key === "n" && f.hasNote) setNoteOpen((v) => !v);
 			else if (e.key === "q") f.onEnd();
 			else return;
@@ -256,22 +307,17 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	return (
 		<div data-testid="concept-reveal" className="flex flex-col gap-2 px-4 py-3">
 			{conceptModel && <ReviewReveal model={conceptModel} noteOpen={noteOpen} onToggleNote={() => setNoteOpen((v) => !v)} />}
-			{noting && (
-				<input
-					autoFocus
-					value={note}
-					placeholder="What is wrong with this grade? Enter saves"
-					data-testid="concept-note-input"
-					onChange={(e) => setNote(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.key === "Enter") {
-							e.preventDefault();
-							void saveNote();
-						} else if (e.key === "Escape") setNoting(false);
-					}}
-					className="h-8 w-full rounded-lg border bg-background px-3 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-				/>
+			{flagging && (
+				<div data-testid="flag-reasons" className="flex flex-wrap gap-2">
+					{FLAG_REASONS.map((f, i) => (
+						<button key={f.reason} type="button" data-testid="flag-reason" onClick={() => void flag(f.reason)} className="flex items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1 font-ui text-sm hover:bg-muted">
+							<span className={keyChip}>{i + 1}</span>
+							{f.text}
+						</button>
+					))}
+				</div>
 			)}
+			{voided && <p data-testid="concept-voided" className="font-ui text-sm text-muted-foreground">Not counted: this review does not count toward your schedule.</p>}
 			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 			{handoff && (
 				<div data-testid="concepts-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">

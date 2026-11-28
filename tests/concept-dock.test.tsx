@@ -192,3 +192,99 @@ test("the pose never carries the key, target or hint to the browser", () => {
 	const m = newConceptPose(ID, POSE);
 	assert.deepEqual(Object.keys((m.content[0] as { arguments: object }).arguments).sort(), ["cue", "hintAvailable", "id", "mode", "probe"]);
 });
+
+// ─── Stored items (v2) ────────────────────────────────────────────────────────
+
+const V2: ConceptPose = {
+	id: "algo.alpha", cue: "near", mode: "recall", probe: "What does this return?", hintAvailable: false,
+	iid: "algo.alpha.i1", format: "predict", setup: "Given nums = [1, 2]", code: "def f(x):\n    return x[0]", lang: "python", give: ["the value", "why"],
+};
+const clickEl = async (el: Element) => { await act(async () => { el.dispatchEvent(new dom.window.Event("click", { bubbles: true })); }); };
+
+test("dock renders code block and give line", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, pose: V2, posedAt: Date.now() } }));
+	try {
+		const t = host.textContent!;
+		assert.match(t, /Given nums = \[1, 2\]/);
+		assert.match(t, /def f\(x\):/);
+		assert.match(t, /What does this return\?/);
+		assert.match(t, /Give: the value · why/);
+	} finally { await done(); }
+});
+
+test("pick shows options and keys", async () => {
+	const calls = setup({ answer: {} });
+	const pose: ConceptPose = { ...V2, format: "pick", options: ["alpha", "beta", "gamma"], give: undefined, code: undefined };
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, pose, posedAt: Date.now() } }));
+	try {
+		const opts = [...host.querySelectorAll('[data-testid="concept-option"]')];
+		assert.equal(opts.length, 3);
+		assert.equal(host.querySelector('[data-testid="concept-answer"]'), null);
+		await key("2");
+		assert.deepEqual([calls[0]!.body.action, calls[0]!.body.answer], ["answer", "beta"]);
+	} finally { await done(); }
+});
+
+test("an open item with options offers them on request", async () => {
+	const calls = setup({ options: { options: ["x", "y"] }, answer: {} });
+	const pose: ConceptPose = { ...V2, hasOptions: true };
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, pose, posedAt: Date.now() } }));
+	try {
+		assert.equal(host.querySelectorAll('[data-testid="concept-option"]').length, 0);
+		await clickEl(host.querySelector('[data-testid="concept-show-options"]')!);
+		assert.equal(calls[0]!.body.action, "options");
+		assert.equal(host.querySelectorAll('[data-testid="concept-option"]').length, 2);
+		await key("1");
+		assert.equal(calls[1]!.body.answer, "x");
+	} finally { await done(); }
+});
+
+const V2G = (over: Partial<NonNullable<ConceptResultDetails["graded"]>> = {}): ConceptResultDetails => ({
+	pose: V2, answer: "returns the first", conf: 70, secs: 20, hints: 0, failures: 0,
+	graded: {
+		outcome: "solved_with_hints", rating: 2, feedback: "", miss: null, key: "Key line", title: "Predict f",
+		points: [{ point: "returns x[0]", hit: true, note: "named it" }, { point: "empty list raises", hit: false, note: "not mentioned" }],
+		modelAnswer: "It returns 1 and raises on empty.", why: "Index zero is the head.", hisWords: "the first one", ...over,
+	},
+});
+
+test("reveal lists points with words", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: V2G() } }));
+	try {
+		const t = host.textContent!;
+		assert.match(t, /Required points/);
+		assert.match(t, /✓ hit.*returns x\[0\].*named it/);
+		assert.match(t, /✗ missed.*empty list raises.*not mentioned/);
+		assert.match(t, /It returns 1 and raises on empty\./);
+		assert.doesNotMatch(t, /Index zero is the head/);
+		assert.ok(t.indexOf("Required points") < t.indexOf("It returns 1"));
+		await clickEl(host.querySelector('[data-testid="reveal-toggle-idea"]')!);
+		assert.match(host.textContent!, /Key line.*Index zero is the head/);
+		await clickEl(host.querySelector('[data-testid="reveal-toggle-words"]')!);
+		assert.match(host.textContent!, /the first one/);
+	} finally { await done(); }
+});
+
+test("reveal renders a v1 result", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded() } }));
+	try {
+		assert.match(host.textContent!, /Asked about/);
+		assert.doesNotMatch(host.textContent!, /Required points/);
+	} finally { await done(); }
+});
+
+test("flag shows four reasons", async () => {
+	const calls = setup({ flag: { ok: true, voided: true } });
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: V2G() } }));
+	try {
+		await key("b");
+		const chips = [...host.querySelectorAll('[data-testid="flag-reason"]')].map((c) => c.textContent!.replace(/^\d\s*/, ""));
+		assert.deepEqual(chips, ["Question unclear", "Answer key wrong", "Grader misjudged me", "Fine, I missed"]);
+		await key("1");
+		assert.deepEqual([calls[0]!.body.action, calls[0]!.body.reason], ["flag", "unclear"]);
+		assert.match(host.textContent!, /Not counted/);
+	} finally { await done(); }
+});
