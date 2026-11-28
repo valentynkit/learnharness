@@ -122,6 +122,7 @@ noted.
   once.
 - **Alt+H** (concept cards, inside the answer box) shows the one hint for the
   card.
+- **n** opens or folds the note on a right answer, when one was written (both decks; the note also folds on the card's transcript line).
 - **k** reviews more once today's set is done.
 - **q** stops the review for now; Start review resumes where it stopped.
 - **Esc** leaves the answer box or stops dictation; it never ends the review.
