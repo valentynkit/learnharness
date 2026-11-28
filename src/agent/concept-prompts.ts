@@ -102,7 +102,7 @@ export function checkProbe(p: Probe, key: string): string[] {
 	return fails;
 }
 
-function firstJson(text: string): Record<string, unknown> | null {
+export function firstJson(text: string): Record<string, unknown> | null {
 	const match = text.match(/\{[\s\S]*\}/);
 	if (!match) return null;
 	try {
@@ -160,7 +160,7 @@ function gradeMessage(input: GradeInput): string {
 	].join("\n");
 }
 
-async function callText(engine: PiEngine, systemPrompt: string, user: string, timeoutMs: number, tag: string): Promise<string | null> {
+export async function callText(engine: PiEngine, systemPrompt: string, user: string, timeoutMs: number, tag: string): Promise<string | null> {
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), timeoutMs);
 	try {
