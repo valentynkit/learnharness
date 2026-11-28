@@ -287,6 +287,28 @@ export const quizInputObject = Type.Object({
 	...quizInputBase.properties,
 });
 
+/** A quiz run's item position (spec 2026-11-28 coherent UX §5.2): practice `probe` and `problem` only. */
+export const quizRunProp = {
+	run: Type.Optional(
+		Type.Object(
+			{ item: Type.Integer({ minimum: 1 }), of: Type.Integer({ minimum: 1 }) },
+			{ description: "Quiz mode only: this item's position in the run and the run's length, e.g. {\"item\": 3, \"of\": 9}." },
+		),
+	),
+};
+
+export type QuizRun = { item: number; of: number };
+
+/** The run position of a call's input, or null unless 1 <= item <= of, both integers. */
+export function parseRun(input: unknown): QuizRun | null {
+	const run = (input as { run?: unknown } | null)?.run as { item?: unknown; of?: unknown } | null | undefined;
+	if (!run || typeof run !== "object") return null;
+	const { item, of } = run;
+	if (!Number.isInteger(item) || !Number.isInteger(of)) return null;
+	if ((item as number) < 1 || (item as number) > (of as number)) return null;
+	return { item: item as number, of: of as number };
+}
+
 /** The PROBE-side quiz declaration: the shared authoring contract, no
  *  nodeId and no `type` field at all — the session's map doesn't exist
  *  yet, and probing has exactly ONE question role (owner 2026-10-03: the
@@ -295,6 +317,9 @@ export const quizInputObject = Type.Object({
  *  quizInputBase (the old superRefine never reached the wire — it ran at
  *  the call boundary, where quizInputProblems runs now). */
 export const probeQuizInputSchema = quizInputBase;
+
+/** Practice's `probe`: the probe contract plus the quiz run position. */
+export const practiceProbeInputSchema = Type.Object({ ...quizInputBase.properties, ...quizRunProp });
 
 /** The DISPLAY parse for persisted quiz calls (tool-parts.ts): the base
  *  + `type` as an OPTIONAL plain string (old records carry none, and

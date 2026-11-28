@@ -17,6 +17,7 @@
 import { Type, type Static } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { resolveTargetId } from "../../core/chains.ts";
+import { quizRunProp } from "../../core/question-core.ts";
 import { readTool } from "./read.ts";
 import { lsTool } from "./ls.ts";
 import { findTool } from "./find.ts";
@@ -28,7 +29,7 @@ import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { doubleEscapeProblems } from "../../core/double-escape.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
-import { probeQuizTool } from "../tools.ts";
+import { practiceProbeTool } from "../tools.ts";
 
 
 /** The record-reading context the gates need (the plan-tools idiom). */
@@ -92,6 +93,7 @@ export const problemInputObject = Type.Object({
 	modelSolution: Type.String({
 		description: "REQUIRED — the full solution, moves in order, committed BEFORE the learner sees the problem. This IS the reveal — conclude shows it verbatim; never re-author it.",
 	}),
+	...quizRunProp,
 });
 
 export type ProblemInput = Static<typeof problemInputObject>;
@@ -246,7 +248,7 @@ export function practiceTools(ctx: PracticeToolContext): Record<string, AgentToo
 		conclude: concludeTool(gate),
 		// Multiple choice with the confidence slider, graded on click; it
 		// needs no plan node, so a practice item can use it between problems.
-		probe: probeQuizTool,
+		probe: practiceProbeTool,
 		read: readTool,
 		ls: lsTool,
 		find: findTool,

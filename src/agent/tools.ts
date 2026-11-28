@@ -8,6 +8,7 @@ import {
 	explainInputObject,
 	explainInputProblems,
 	parseOptionsIfString,
+	practiceProbeInputSchema,
 	probeQuizInputSchema,
 	quizInputObject,
 	quizInputProblems,
@@ -215,6 +216,12 @@ export const probeQuizTool: AgentTool<typeof probeQuizInputSchema> = {
 		if (problems.length > 0) return invalidInputResult("probe", problems);
 		return questionResult();
 	},
+};
+
+/** Practice's `probe`: the same tool, plus the quiz run position (spec 2026-11-28 coherent UX §5.2). */
+export const practiceProbeTool: AgentTool<typeof practiceProbeInputSchema> = {
+	...(probeQuizTool as unknown as AgentTool<typeof practiceProbeInputSchema>),
+	parameters: practiceProbeInputSchema,
 };
 
 /** The teacher's free-recall variant (nodeId-validated, same seam as the
