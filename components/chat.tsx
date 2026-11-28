@@ -95,6 +95,7 @@ import {
 } from "@/src/core";
 import { ReadingThinkingField } from "@/components/reading-thinking";
 import { currentUserThinkingOpen, setAllUserThinkingOpen } from "@/components/thinking-block";
+import { toggleLatestWhy } from "@/components/why-registry";
 
 /** One width for everything: transcript, cards, and the bottom blob share this column. */
 /**
@@ -554,6 +555,12 @@ export function Chat({
 		const onToggle = () => setAllUserThinkingOpen(!currentUserThinkingOpen());
 		window.addEventListener(kbdEventForChat("toggle-user-thinking"), onToggle);
 		return () => window.removeEventListener(kbdEventForChat("toggle-user-thinking"), onToggle);
+	}, []);
+	// `w`: the latest answered check's Why (spec 2026-11-28 coherent UX §5.1).
+	useEffect(() => {
+		const onToggle = () => void toggleLatestWhy();
+		window.addEventListener(kbdEventForChat("toggle-why"), onToggle);
+		return () => window.removeEventListener(kbdEventForChat("toggle-why"), onToggle);
 	}, []);
 	const applyReadingThinking = useCallback((v: string) => {
 		readingThinkingRef.current = v;

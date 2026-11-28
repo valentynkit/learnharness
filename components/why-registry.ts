@@ -24,17 +24,25 @@ export function registerWhy(entry: WhyEntry): () => void {
 	};
 }
 
-const FOLLOWING = 4; // Node.DOCUMENT_POSITION_FOLLOWING
+/** Marks a Why fold's element so document order comes from the page itself. */
+export const WHY_ATTR = "data-why";
 
 export function toggleLatestWhy(): boolean {
-	let last: { entry: WhyEntry; el: Element } | null = null;
+	if (typeof document === "undefined") return false;
+	const byEl = new Map<Element, WhyEntry>();
 	for (const entry of entries) {
 		const el = entry.el();
-		if (!el) continue;
-		if (!last || last.el.compareDocumentPosition(el) & FOLLOWING) last = { entry, el };
+		if (el) byEl.set(el, entry);
 	}
-	last?.entry.toggle();
-	return last !== null;
+	const nodes = document.querySelectorAll(`[${WHY_ATTR}]`);
+	for (let i = nodes.length - 1; i >= 0; i--) {
+		const entry = byEl.get(nodes[i]!);
+		if (entry) {
+			entry.toggle();
+			return true;
+		}
+	}
+	return false;
 }
 
 function subscribe(fn: () => void): () => void {

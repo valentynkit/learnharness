@@ -5,7 +5,7 @@ import { ConfidenceRail } from "@/components/confidence-rail";
 import { GlyphMark } from "@/components/ui/glyph-mark";
 import { ThinkingBlock } from "@/components/thinking-block";
 import { Fold, ResultHeader } from "@/components/kit";
-import { registerWhy } from "@/components/why-registry";
+import { WHY_ATTR, registerWhy } from "@/components/why-registry";
 import { PathText } from "@/components/file-path-chip";
 import { ROLE, resultColor, type ResultTone } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
@@ -188,7 +188,7 @@ export function AnsweredCard({
 			{/* Why: open on a miss or a don't-know, folded on a right answer or a guess
 			    (spec 2026-11-28 coherent UX §5.1, §7a). */}
 			{hasWhy && (
-				<div ref={whyRef} className="mt-2" data-testid="tucked-explanation">
+				<div ref={whyRef} className="mt-2" data-testid="tucked-explanation" {...{ [WHY_ATTR]: "" }}>
 					<Fold label={GLOSSARY.why} testId="why-fold" open={whyOpen} onToggle={() => setWhyOpen(!whyOpen)}>
 						<div className={ROLE.reading}>
 							<ToolContentResponse>{answer.explanation}</ToolContentResponse>
