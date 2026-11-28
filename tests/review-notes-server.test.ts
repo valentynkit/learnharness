@@ -70,6 +70,10 @@ describe("flashNoteInput / conceptNoteInput", async () => {
 		assert.equal(long?.verdict, "fine");
 	});
 
+	it("skips a right answer on a card with no recall step", () => {
+		assert.equal(flashNoteInput({ item, answer: { ...answer, recalled: null }, picks: [1], dontKnow: false, conf: 100, secs: 5 }), null);
+	});
+
 	it("takes a concept answer solved with hints and skips a wrong one", () => {
 		const pose = { id: "algo.a", probe: "p", cue: "near", mode: "recall" } as never;
 		const graded = { outcome: "solved_with_hints", rating: 2, feedback: "f", miss: null, target: "t", key: "k", title: "T" } as const;

@@ -211,7 +211,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		const at = fresh?.messages.findIndex((m) => m.role === "toolResult" && m.toolCallId === toolCallId && m.toolName === "flash") ?? -1;
 		if (fresh && at >= 0) {
 			const next = [...fresh.messages];
-			next[at] = { ...next[at]!, details: { ...details, flagged: true } as never } as never;
+			// The fresh record's details: a note may have landed while the CLI ran.
+			next[at] = { ...next[at]!, details: { ...((next[at] as { details?: object }).details ?? details), flagged: true } as never } as never;
 			stores.chatStore.saveMessages(chatId, next);
 			emit("record-changed", { chatId });
 		}

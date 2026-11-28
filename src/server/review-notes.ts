@@ -23,6 +23,8 @@ export interface NoteDeps {
 
 const realDeps: NoteDeps = {
 	engine: () => {
+		// Tests never reach a real model.
+		if (process.env.NODE_ENV === "test") return null;
 		try {
 			return piEngineForSpec(NOTE_MODEL);
 		} catch {
@@ -73,7 +75,8 @@ export function flashNoteInput(d: FlashResultDetails): NoteInput | null {
 	const a = d.answer;
 	if (!a) return null;
 	const text = d.said ?? "";
-	const helped = a.recalled !== true || d.recall === "partial";
+	// recalled is null on a card with no recall step: that is not help.
+	const helped = a.recalled === false || d.recall === "partial";
 	if (!noteEligible({ right: a.correct, conf: d.conf, helped, text })) return null;
 	return {
 		deck: "problems",

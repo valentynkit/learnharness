@@ -326,6 +326,20 @@ describe("/api/flash", () => {
 		assert.equal(msgs(id).length, 0);
 	});
 
+	it("flag keeps a note saved on the card while the CLI runs", async () => {
+		fake({}, { slow: ["flag"] });
+		const id = newChat();
+		await post({ chatId: id, action: "next" });
+		await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 1 });
+		const f = post({ chatId: id, action: "flag", toolCallId: callId(), note: "n" });
+		await new Promise((r) => setTimeout(r, 100));
+		chatStore.saveMessages(id, msgs(id).map((m) => (m.role === "toolResult" ? { ...m, details: { ...(m as { details: object }).details, note: "Held: x" } } : m)) as never);
+		await f;
+		const details = (msgs(id).find((m) => m.role === "toolResult") as unknown as { details: { note?: string; flagged?: boolean } }).details;
+		assert.equal(details.note, "Held: x");
+		assert.equal(details.flagged, true);
+	});
+
 	it("answer and flag keep a message written while the CLI runs", async () => {
 		fake({}, { slow: ["answer", "flag"] });
 		const id = newChat();
