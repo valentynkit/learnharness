@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { REWRITE_LINE, type DeckBlock, type TodayBlock, type WeekBlock } from "@/src/core";
+import { REWRITE_LINE, type DeckBlock, type QuizBlock, type TodayBlock, type WeekBlock } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { outcomes, PracticeDots, practiceSentence, ResultBar, ResultLegend, type Outcome } from "@/components/result-bar";
 
@@ -112,6 +112,7 @@ export function TodayPanel({
 	const spent = Math.round(decks.reduce((a, d) => a + d.secs, 0) / 60);
 	const elapsed = week?.days.filter((d) => d.review_day !== null).length ?? 0;
 	const p = today.practice;
+	const q = today.quiz;
 	const button = "rounded-sm border border-border bg-background px-3 py-1.5 text-foreground transition-colors hover:border-muted-foreground/50 hover:bg-accent cursor-pointer disabled:cursor-default disabled:opacity-50";
 
 	let title: React.ReactNode = "Daily review";
@@ -176,6 +177,13 @@ export function TodayPanel({
 					Week →
 				</button>
 			</div>
+			{q && q.items > 0 && (
+				<div title="Quiz items graded in the app today." className="flex flex-wrap items-center gap-x-3">
+					<span className="text-foreground">Quiz today</span>
+					<PracticeDots solved={q.right} helped={q.partly} gave_up={q.missed} />
+					<span>{quizSentence(q)}</span>
+				</div>
+			)}
 			{p.logged > 0 && (
 				<div title="Problems logged with `learn log` in your LeetCode session today." className="flex flex-wrap items-center gap-x-3">
 					<span className="text-foreground">LeetCode today</span>
@@ -185,4 +193,10 @@ export function TodayPanel({
 			)}
 		</div>
 	);
+}
+
+/** "3 items · 1 right · 1 confident error" (spec 2026-11-28 coherent UX §5.2). */
+export function quizSentence(q: QuizBlock): string {
+	const errors = q.confident_errors ? ` · ${q.confident_errors} confident error${q.confident_errors === 1 ? "" : "s"}` : "";
+	return `${q.items} item${q.items === 1 ? "" : "s"} · ${q.right} right${errors}`;
 }

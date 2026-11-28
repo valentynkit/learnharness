@@ -28,6 +28,16 @@ export interface PracticeBlock {
 	gave_up: number;
 }
 
+/** Graded quiz items (`learn quiz item`); absent from an older CLI. Don't know counts in missed. */
+export interface QuizBlock {
+	runs: number;
+	items: number;
+	right: number;
+	partly: number;
+	missed: number;
+	confident_errors: number;
+}
+
 export interface Remember {
 	deck: "problems" | "concepts";
 	title: string;
@@ -40,12 +50,13 @@ export interface TodayBlock {
 	problems: DeckBlock;
 	concepts: DeckBlock;
 	practice: PracticeBlock;
+	quiz?: QuizBlock;
 	next_problem: string | null;
 	remember: Remember | null;
 }
 
 /** The block embedded in answers: no `practice`, `next_problem`. */
-export type AnswerToday = Omit<TodayBlock, "practice" | "next_problem"> & Partial<Pick<TodayBlock, "practice" | "next_problem">>;
+export type AnswerToday = Omit<TodayBlock, "practice" | "quiz" | "next_problem"> & Partial<Pick<TodayBlock, "practice" | "quiz" | "next_problem">>;
 
 export interface DayDeck {
 	done: number;
@@ -62,12 +73,14 @@ export interface WeekDay {
 	problems: DayDeck;
 	concepts: DayDeck;
 	practice: PracticeBlock;
+	quiz?: QuizBlock;
 }
 
 export interface WeekTotal {
 	problems: DayDeck;
 	concepts: DayDeck;
 	practice: PracticeBlock;
+	quiz?: QuizBlock;
 	review_days: number;
 	plan_days: number;
 	recall_rate: { recalled: number; of: number };
