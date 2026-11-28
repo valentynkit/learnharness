@@ -11,6 +11,7 @@ import { ToolContentResponse } from "@/components/ai-elements/message";
 import { cn } from "@/lib/utils";
 import { FooterKeys } from "@/components/kit";
 import { useHasWhy } from "@/components/why-registry";
+import { ItemQuestion } from "@/components/item-question";
 import { ROLE } from "@/lib/type-roles";
 import {
 	GLOSSARY,
@@ -581,28 +582,29 @@ function QuestionDockForm({
 			    Capped by the measured column (--dock-max-h; the old fixed 55dvh cut
 			    long questions short — owner round, 2026-10-05). */}
 			<div data-dock-scroll-area="" data-session-find-root="" className="max-h-[var(--dock-max-h,55dvh)] overflow-y-auto px-4 pt-3">
-				<div className={`mb-1 ${ROLE.eyebrow}`}>
-					{quizRun ? quizEyebrow(quizRun) : toolName === "probe"
-						? "Probe"
-						: toolName === "recall"
-							? "Recall"
-							: kind === "quiz"
-								? qd.questionType === "predict"
-									? "Prediction"
-									: "Check"
-									: kind === "explain"
-										? "Explain"
-											: "Question"}
-					{qd.mode === "multi-select" && " · select all that apply"}
+				<div className="mb-3">
+					<ItemQuestion
+						eyebrow={
+							<>
+								{quizRun ? quizEyebrow(quizRun) : toolName === "probe"
+									? "Probe"
+									: toolName === "recall"
+										? "Recall"
+										: kind === "quiz"
+											? qd.questionType === "predict"
+												? "Prediction"
+												: "Check"
+											: kind === "explain"
+												? "Explain"
+												: "Question"}
+								{qd.mode === "multi-select" && " · select all that apply"}
+							</>
+						}
+						question={qd.question}
+						details={qd.context}
+						questionTestId="dock-question"
+					/>
 				</div>
-				<div data-testid="dock-question" className={`mb-3 ${ROLE.reading}`}>
-					<ToolContentResponse>{qd.question}</ToolContentResponse>
-				</div>
-				{qd.context && (
-					<div className={`mb-3 ${ROLE.reading}`}>
-						<ToolContentResponse>{qd.context}</ToolContentResponse>
-					</div>
-				)}
 
 				{qd.mode !== "text" && (
 					<div className="flex flex-col gap-2 pb-2" role={qd.mode === "multi-select" ? "group" : "radiogroup"}>

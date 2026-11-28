@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ToolContentResponse } from "@/components/ai-elements/message";
 import { ReviewReveal } from "@/components/review-reveal";
+import { ItemQuestion } from "@/components/item-question";
 import { FooterKeys, Notice } from "@/components/kit";
 import { ROLE, resultColor } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
@@ -183,13 +183,15 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 
 	return (
 		<div data-testid="concept-dock" className="flex flex-col gap-3 px-4 py-3">
-			<div className={ROLE.eyebrow}>{pose.format ? `Concept card · ${pose.format}` : "Concept card"}</div>
-			{pose.setup && <div className={ROLE.reading}><ToolContentResponse>{pose.setup}</ToolContentResponse></div>}
-			{pose.code && <ToolContentResponse>{`\`\`\`${pose.lang ?? ""}\n${pose.code}\n\`\`\``}</ToolContentResponse>}
-			<p data-testid="concept-probe" className={ROLE.reading}>{pose.probe}</p>
-			{pose.give && pose.give.length > 0 && (
-				<p data-testid="concept-give" className={`${ROLE.label} text-sm`}>{GLOSSARY.give}: {pose.give.join(" · ")}</p>
-			)}
+			<ItemQuestion
+				eyebrow={pose.format ? `Concept card · ${pose.format}` : "Concept card"}
+				setup={pose.setup}
+				code={pose.code}
+				lang={pose.lang}
+				question={pose.probe}
+				give={pose.give}
+				questionTestId="concept-probe"
+			/>
 			{hint && <p data-testid="concept-hint-text" className={ROLE.reading}>Hint: {hint}</p>}
 			{options ? (
 				<div ref={optionsBox} className="flex flex-col gap-2" data-testid="concept-options">

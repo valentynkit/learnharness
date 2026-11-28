@@ -6,6 +6,7 @@ import { GlyphMark } from "@/components/ui/glyph-mark";
 import { ThinkingBlock } from "@/components/thinking-block";
 import { Fold, ResultHeader } from "@/components/kit";
 import { WHY_ATTR, registerWhy } from "@/components/why-registry";
+import { ItemQuestion } from "@/components/item-question";
 import { PathText } from "@/components/file-path-chip";
 import { ROLE, resultColor, type ResultTone } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
@@ -88,36 +89,30 @@ export function AnsweredCard({
 			className="rounded-xl border bg-card p-4 text-card-foreground [&>*:last-child]:mb-0"
 			data-testid="answered-card"
 		>
-			<div className={`mb-1 ${ROLE.eyebrow}`}>
-				{quizRun ? quizEyebrow(quizRun) : null}
-				{/* The tool's OWN name first (owner 2026-10-09): probe-phase
-				    cards label Probe/Recall. No `tool` on old records: kind labels as before. */}
-				{quizRun ? null : answer.tool === "probe"
-					? "Probe"
-					: answer.tool === "recall"
-						? "Recall"
-						: isQuiz
-							? isGuess
-								? "Prediction"
-								: "Check"
-							: isExplain
-								? "Explain"
-								: "Question"}
+			<div className="mb-3">
+				<ItemQuestion
+					eyebrow={
+						quizRun
+							? quizEyebrow(quizRun)
+							: // The tool's OWN name first (owner 2026-10-09): probe-phase cards label Probe/Recall.
+								answer.tool === "probe"
+								? "Probe"
+								: answer.tool === "recall"
+									? "Recall"
+									: isQuiz
+										? isGuess
+											? "Prediction"
+											: "Check"
+										: isExplain
+											? "Explain"
+											: "Question"
+					}
+					header={isQuiz ? <ResultHeader chip={verdict} calibration={cal} /> : undefined}
+					question={answer.questionText}
+					details={parsedDetails}
+					questionTestId="answered-question"
+				/>
 			</div>
-			{isQuiz && (
-				<div className="mb-2">
-					<ResultHeader chip={verdict} calibration={cal} />
-				</div>
-			)}
-			<div data-testid="answered-question" className={`mb-3 ${ROLE.reading}`}>
-				<ToolContentResponse>{answer.questionText}</ToolContentResponse>
-			</div>
-			{parsedDetails && (
-				// The details line, same markdown as the pending dock (owner, 2026-10-12).
-				<div className={`mb-3 ${ROLE.reading}`}>
-					<ToolContentResponse>{parsedDetails}</ToolContentResponse>
-				</div>
-			)}
 
 			{((answer.options?.length ?? 0) > 0 || answer.other) && (
 				<div className={`flex flex-col gap-1.5 ${ROLE.reading}`}>

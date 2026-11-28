@@ -1,7 +1,8 @@
 "use client";
 
 import { FoldRow, ResultHeader, type FoldRowItem } from "@/components/kit";
-import { ROLE, resultColor, type ResultTone } from "@/lib/type-roles";
+import { RequiredPoints } from "@/components/required-points";
+import { ROLE, type ResultTone } from "@/lib/type-roles";
 import { GLOSSARY, backIn, calibration, ratingMeta, ratingTone, splitNote, type RevealModel } from "@/src/core";
 
 const READ = `max-w-[70ch] ${ROLE.reading}`;
@@ -56,7 +57,7 @@ export function ReviewReveal({ model, now = new Date(), noteOpen, onToggleNote }
 					)}
 				</dl>
 			)}
-			{model.points?.length ? <RequiredPointsList points={model.points} /> : null}
+			{model.points?.length ? <RequiredPoints points={model.points} /> : null}
 			{model.modelAnswer && (
 				<div data-testid="reveal-model-answer" className="flex flex-col gap-1">
 					<div className={ROLE.label}>{GLOSSARY.modelAnswer}</div>
@@ -64,26 +65,6 @@ export function ReviewReveal({ model, now = new Date(), noteOpen, onToggleNote }
 				</div>
 			)}
 			{folds.length > 0 && <FoldRow items={folds} />}
-		</div>
-	);
-}
-
-/** The required points as a checklist (concept cards v2): hit or missed, the point, the grader's note. */
-export function RequiredPointsList({ points }: { points: { point: string; hit: boolean; note: string }[] }) {
-	return (
-		<div className="flex flex-col gap-1.5">
-			<div className={ROLE.label}>{GLOSSARY.requiredPoints}</div>
-			<ul data-testid="reveal-points" className="flex flex-col gap-1.5">
-				{points.map((p) => (
-					<li key={p.point} data-testid="reveal-point" data-hit={p.hit} className={READ}>
-						<span className="mr-2 font-ui text-sm" style={{ color: resultColor(p.hit ? "good" : "miss") }}>
-							{p.hit ? "✓ hit" : "✗ missed"}
-						</span>
-						{p.point}
-						{p.note && <span className="text-foreground/80"> · {p.note}</span>}
-					</li>
-				))}
-			</ul>
 		</div>
 	);
 }
