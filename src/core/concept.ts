@@ -74,6 +74,8 @@ export interface ConceptResultDetails {
 	/** Absent while the answer is ungraded. */
 	graded?: ConceptGraded;
 	flagged?: boolean;
+	/** The flag voided the review (from `learn concept-flag`). */
+	voided?: boolean;
 	ended?: boolean;
 	/** The note on a right answer, written after the grade (learning spec 2026-11-28 review notes). */
 	note?: string;

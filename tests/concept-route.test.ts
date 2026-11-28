@@ -90,6 +90,7 @@ let engineFails = { grade: false };
 /** What the grade call answers: one entry per required point. */
 let hits: boolean[] = [true, true];
 let trap: string | null = null;
+let missClass = "structural";
 const reply = (text: string) =>
 	(async function* () {
 		yield { type: "done", message: { role: "assistant", content: [{ type: "text", text }] } };
@@ -106,7 +107,7 @@ function engine() {
 			assert.equal(system, GRADE_ITEM_SYSTEM_PROMPT, "the only model call is the item grade");
 			calls.grade++;
 			if (engineFails.grade) return failing();
-			return reply(JSON.stringify({ points: hits.map((hit) => ({ hit, note: "n" })), trap, feedback: "Right: the smaller wall caps the area." }));
+			return reply(JSON.stringify({ points: hits.map((hit) => ({ hit, note: "n" })), trap, class: trap || hits.some((h) => !h) ? missClass : null, feedback: "Right: the smaller wall caps the area." }));
 		},
 	} as never;
 }
@@ -125,6 +126,7 @@ beforeEach(() => {
 	engineFails = { grade: false };
 	hits = [true, true];
 	trap = null;
+	missClass = "structural";
 	resetConceptState("all");
 	setConceptEngine(engine());
 	setConceptTimeoutMs(500);
@@ -208,7 +210,9 @@ describe("/api/concepts", () => {
 		fakeLearn({ plain: card("a.one", PICK), excluding: DONE });
 		const w = await json({ chatId: wrongId, action: "next" });
 		await answer(wrongId, w.toolCallId, { answer: "smaller" });
-		assert.match(argv().filter((l) => l.startsWith("grade a.one")).at(-1)!, /--outcome wrong/);
+		const wrong = argv().filter((l) => l.startsWith("grade a.one")).at(-1)!;
+		assert.match(wrong, /--outcome wrong/);
+		assert.match(wrong, /--miss=discrimination: taller/);
 		assert.equal(calls.grade, 0);
 	});
 
@@ -219,8 +223,8 @@ describe("/api/concepts", () => {
 		assert.equal(calls.grade, 1);
 		const line = gradeLine();
 		assert.match(line, /--outcome solved_with_hints/);
-		assert.match(line, /--grader app:sonnet:g3/);
-		assert.match(line, /--miss=min picks the smaller/);
+		assert.match(line, /--grader app:sonnet:g4/);
+		assert.match(line, /--miss=structural: min picks the smaller/);
 	});
 
 	it("predict exact wrong, reason right is solved_with_hints; the script decides the exact point", async () => {
@@ -230,13 +234,16 @@ describe("/api/concepts", () => {
 		const line = gradeLine();
 		assert.match(line, /--outcome solved_with_hints/);
 		assert.match(line, /"point":"3","hit":false/);
+		assert.match(line, /--miss=execution: 3/);
 	});
 
 	it("predict exact wrong and reason wrong is wrong", async () => {
 		hits = [false, false];
+		missClass = "cue";
 		const { id, first } = await start(PREDICT);
 		await answer(id, first.toolCallId, { answer: "7" });
 		assert.match(gradeLine(), /--outcome wrong/);
+		assert.match(gradeLine(), /--miss=cue: 3/);
 	});
 
 	it("predict with no reason point is script-graded only", async () => {
@@ -245,6 +252,10 @@ describe("/api/concepts", () => {
 		await answer(id, first.toolCallId, { answer: "3" });
 		assert.equal(calls.grade, 0);
 		assert.match(gradeLine(), /--outcome solved .*--grader app:script/);
+		assert.ok(!/--miss/.test(gradeLine()));
+		const w = await start(solo);
+		await answer(w.id, w.first.toolCallId, { answer: "4" });
+		assert.match(argv().filter((l) => l.startsWith("grade a.one")).at(-1)!, /--outcome wrong .*--miss=execution: 3/);
 	});
 
 	it("explain grades by points and passes --points, --iid, --format and the audit fields", async () => {
@@ -256,7 +267,7 @@ describe("/api/concepts", () => {
 		const line = gradeLine();
 		assert.match(line, /--json --outcome solved --hints 0 --conf 50 --secs 40 --cue near --mode recall/);
 		assert.match(line, /--probe=Which wall moves for a\.one-1/);
-		assert.match(line, /--grader app:sonnet:g3/);
+		assert.match(line, /--grader app:sonnet:g4/);
 		assert.match(line, /--iid a\.one-1 --format explain/);
 		assert.match(line, /--answer=--starts with a dash/);
 		assert.match(line, /--feedback=Right/);
@@ -271,9 +282,11 @@ describe("/api/concepts", () => {
 
 	it("explain with a stated trap is wrong", async () => {
 		trap = "the taller wall moves";
+		missClass = "discrimination";
 		const { id, first } = await start();
 		await answer(id, first.toolCallId);
 		assert.match(gradeLine(), /--outcome wrong/);
+		assert.match(gradeLine(), /--miss=discrimination: the taller wall moves/);
 	});
 
 	it("keeps the answer when the grader fails, and r retries once", async () => {
@@ -365,6 +378,21 @@ describe("/api/concepts", () => {
 		assert.match(gradeLine(), /--hints 1/);
 	});
 
+	it("an open item answered from revealed options is a pick: solved with hints by script, or wrong", async () => {
+		const exactOpts = item("a.one-7", { options: ["smaller", "taller", "both"], exact: "smaller" });
+		const { id, first } = await start(exactOpts);
+		await json({ chatId: id, action: "options", toolCallId: first.toolCallId });
+		await answer(id, first.toolCallId, { answer: "smaller" });
+		assert.equal(calls.grade, 0);
+		assert.match(gradeLine(), /--outcome solved_with_hints --hints 1 .*--grader app:script/);
+		const w = await start(exactOpts);
+		await json({ chatId: w.id, action: "options", toolCallId: w.first.toolCallId });
+		await answer(w.id, w.first.toolCallId, { answer: "taller" });
+		const line = argv().filter((l) => l.startsWith("grade a.one")).at(-1)!;
+		assert.match(line, /--outcome wrong .*--miss=discrimination: /);
+		assert.equal(calls.grade, 0);
+	});
+
 	it("options on an item without them is refused", async () => {
 		const { id, first } = await start();
 		assert.equal((await json({ chatId: id, action: "options", toolCallId: first.toolCallId })).error, "no options");
@@ -389,7 +417,8 @@ describe("/api/concepts", () => {
 		assert.equal((await json({ chatId: id, action: "flag", toolCallId: first.toolCallId, reason: "bogus" })).error, "bad reason");
 		assert.deepEqual(await json({ chatId: id, action: "flag", toolCallId: first.toolCallId, reason: "key-wrong", note: "key was off" }), { ok: true, voided: true });
 		assert.ok(argv().includes("concept-flag a.one --reason key-wrong --iid a.one-1 --note=key was off"));
-		assert.ok(lastOf<{ details: { flagged: boolean } }>(id).details.flagged);
+		const d = lastOf<{ details: { flagged: boolean; voided: boolean } }>(id).details;
+		assert.deepEqual([d.flagged, d.voided], [true, true]);
 		await json({ chatId: id, action: "flag", toolCallId: first.toolCallId, reason: "missed" });
 		assert.ok(argv().includes("concept-flag a.one --reason missed --iid a.one-1"));
 	});

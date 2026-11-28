@@ -93,5 +93,12 @@ export function conceptNoteInput(d: ConceptResultDetails): NoteInput | null {
 	if (!g) return null;
 	const right = g.outcome === "solved" || g.outcome === "solved_with_hints";
 	if (!noteEligible({ right, conf: d.conf, helped: g.outcome === "solved_with_hints", text: d.answer })) return null;
-	return { deck: "concepts", card: { Question: d.pose.probe, Key: g.key, ...(g.why ? { Why: g.why } : {}), ...(g.target ? { Target: g.target } : {}) }, text: d.answer, conf: d.conf, verdict: g.feedback || g.outcome };
+	return { deck: "concepts", card: {
+			Question: d.pose.probe,
+			Key: g.key,
+			...(g.why ? { Why: g.why } : {}),
+			...(g.modelAnswer ? { "Model answer": g.modelAnswer } : {}),
+			...(g.points?.length ? { "Required points": g.points.map((p) => p.point).join("; ") } : {}),
+			...(g.target ? { Target: g.target } : {}),
+		}, text: d.answer, conf: d.conf, verdict: g.feedback || g.outcome };
 }

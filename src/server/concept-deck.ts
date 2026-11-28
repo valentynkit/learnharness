@@ -267,12 +267,16 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 		outcome = "surrendered";
 		grader = SURRENDER_GRADER;
 	} else {
-		const scripted = item.format === "pick" || item.format === "predict";
-		const exactOk = scripted ? scriptExact(item, d.answer) : null;
+		// Options he asked to see turn an open item into a pick: right is solved with hints.
+		const shown = item.format !== "pick" && !!d.pose.options;
+		const scripted = shown || item.format === "pick" || item.format === "predict";
+		const exactOk = scripted ? scriptExact(shown ? { ...item, format: "pick" } : item, d.answer) : null;
 		let trap: string | null = null;
-		if (item.format === "pick" || (item.format === "predict" && item.required.length <= 1)) {
+		let cls: string | null = null;
+		if (shown || item.format === "pick" || (item.format === "predict" && item.required.length <= 1)) {
 			points = item.required.map((point) => ({ point, hit: !!exactOk, note: "" }));
 			grader = SCRIPT_GRADER;
+			if (!exactOk) cls = item.format === "predict" ? "execution" : "discrimination";
 		} else {
 			const t0 = Date.now();
 			const g = await bounded((e) => gradeItem(e, { item, key: ctx.key, traps: ctx.traps, answer: d.answer }, timeoutMs), timeoutMs + 500);
@@ -280,13 +284,18 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 			if (!g) return fail();
 			points = g.points;
 			trap = g.trap;
+			cls = g.missClass;
 			feedback = g.feedback;
 			// The script decides the exact value, the model only the reason.
 			if (item.format === "predict" && points[0]) points[0] = { ...points[0], hit: !!exactOk };
 		}
-		const result = outcomeOf(item, points, trap, exactOk);
-		outcome = result;
-		if (result !== "solved") miss = points.find((p) => !p.hit)?.point ?? trap;
+		outcome = shown ? (exactOk ? "solved_with_hints" : "wrong") : outcomeOf(item, points, trap, exactOk);
+		if (outcome !== "solved") {
+			// A wrong exact value is an execution miss even when the model saw nothing missed.
+			if (item.format === "predict" && !exactOk) cls ??= "execution";
+			const label = trap ?? points.find((p) => !p.hit)?.point ?? item.ask;
+			miss = `${cls ?? "structural"}: ${label}`;
+		}
 	}
 	const args = [
 		"grade", d.pose.id, "--json", "--outcome", outcome, "--hints", String(d.hints), "--conf", String(d.conf), "--secs", String(d.secs),
@@ -496,8 +505,9 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		const { pose } = result.details;
 		const r = await runLearn(["concept-flag", pose.id, "--reason", reason, ...(pose.iid ? ["--iid", pose.iid] : []), ...(note ? [`--note=${note}`] : [])]);
 		if (!r.ok) return bad(r.error, 409);
-		patchResult(chatId, toolCallId, (d) => ({ ...d, flagged: true }));
-		return Response.json({ ok: true, voided: !!(r.json as { voided?: boolean }).voided });
+		const voided = !!(r.json as { voided?: boolean }).voided;
+		patchResult(chatId, toolCallId, (d) => ({ ...d, flagged: true, voided }));
+		return Response.json({ ok: true, voided });
 	}
 
 	return bad("bad action");

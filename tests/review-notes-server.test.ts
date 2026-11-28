@@ -78,6 +78,10 @@ describe("flashNoteInput / conceptNoteInput", async () => {
 		const pose = { id: "algo.a", probe: "p", cue: "near", mode: "recall" } as never;
 		const graded = { outcome: "solved_with_hints", rating: 2, feedback: "f", miss: null, target: "t", key: "k", title: "T" } as const;
 		assert.equal(conceptNoteInput({ pose, answer: "a", conf: 90, secs: 1, hints: 1, failures: 0, graded })?.deck, "concepts");
+		const v2 = conceptNoteInput({ pose, answer: "a", conf: 90, secs: 1, hints: 1, failures: 0, graded: { ...graded, target: undefined, modelAnswer: "the model answer", points: [{ point: "p1", hit: true, note: "" }, { point: "p2", hit: false, note: "" }] } });
+		assert.equal(v2?.card["Model answer"], "the model answer");
+		assert.equal(v2?.card["Required points"], "p1; p2");
+		assert.ok(!("Target" in v2!.card));
 		assert.equal(conceptNoteInput({ pose, answer: "a", conf: 30, secs: 1, hints: 0, failures: 0, graded: { ...graded, outcome: "wrong" } }), null);
 	});
 });
