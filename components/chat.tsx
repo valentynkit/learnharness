@@ -22,7 +22,8 @@ import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { Separator } from "@/components/ui/separator";
 import { AnsweredCard } from "@/components/answered-card";
 import { FeedbackNote } from "@/components/feedback-note";
-import { feedbackLayout, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
+import { MODE, feedbackLayout, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
+import { EndMarker } from "@/components/kit";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { artifactRenderers } from "@/components/artifacts";
 import { SubagentSteerCard } from "@/components/artifacts/steer-card";
@@ -588,6 +589,8 @@ export function Chat({
 	// session's current phase.
 	const phases = useMemo(() => phaseTimeline(messages), [messages]);
 	const feedbackSlots = useMemo(() => feedbackLayout(messages), [messages]);
+	// A finished quiz run's end line, after its last item (spec 2026-11-28 coherent UX §5.2).
+	const quizEnds = useMemo(() => quizEndsByCall(nativeMessages, chatId), [nativeMessages, chatId]);
 
 	const [composerDraftRevision, setComposerDraftRevision] = useState(0);
 	/* The composer draft ref is synchronous, so sends and dictation flushes
@@ -1668,6 +1671,7 @@ export function Chat({
 																<Fragment key={pi}>
 																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} />
 																	{slot?.noteAfter ? <FeedbackNote text={slot.noteAfter} /> : null}
+																	{part.toolCallId && quizEnds.has(part.toolCallId) ? <EndMarker mode={MODE.quiz} lines={quizEnds.get(part.toolCallId)!} /> : null}
 																</Fragment>
 															);
 														}
@@ -1687,7 +1691,16 @@ export function Chat({
 														// registry — add renderers there, not here.
 														if (part.type.startsWith("tool-")) {
 															const Renderer = artifactRenderers[part.type.slice("tool-".length)];
-															if (Renderer) return <Renderer key={pi} part={part as ArtifactPartProps["part"]} />;
+															if (Renderer) {
+																const end = part.toolCallId ? quizEnds.get(part.toolCallId) : undefined;
+																if (!end) return <Renderer key={pi} part={part as ArtifactPartProps["part"]} />;
+																return (
+																	<Fragment key={pi}>
+																		<Renderer part={part as ArtifactPartProps["part"]} />
+																		<EndMarker mode={MODE.quiz} lines={end} />
+																	</Fragment>
+																);
+															}
 														}
 														return null;
 													}
