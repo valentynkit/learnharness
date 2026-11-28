@@ -123,6 +123,8 @@ describe("header counts and line colors", async () => {
 
 	it("colors a transcript tick by its rating", () => {
 		const html = renderToStaticMarkup(<FlashCardLine output={{ item, answer: answer(true), picks: [2], dontKnow: false, conf: 90, secs: 3 }} />);
-		assert.match(html, /var\(--rate-good\)/);
+		// The rating word in its result tone (spec 2026-11-28 coherent UX §5.4).
+		assert.match(html, /var\(--result-good\)/);
+		assert.match(html, />✓ Good</);
 	});
 });

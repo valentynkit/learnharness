@@ -1,5 +1,17 @@
 import { ReviewNote } from "@/components/review-note";
-import { ratingMeta, reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
+import { resultColor } from "@/lib/type-roles";
+import { ratingMeta, ratingTone, reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
+
+/** The tick and the rating word in its tone; colour never alone (spec 2026-11-28 coherent UX §5.4). */
+function Verdict({ rating, right }: { rating: number; right: boolean }) {
+	const meta = ratingMeta(rating);
+	const tone = meta.tone === "none" ? (right ? "good" : "miss") : ratingTone(meta.tone);
+	return (
+		<span className="shrink-0" style={{ color: resultColor(tone) }}>
+			{right ? "✓" : "✗"} {meta.word}
+		</span>
+	);
+}
 
 const GIST_CUT = 90;
 
@@ -15,8 +27,10 @@ export function FlashCardLine({ output }: { output: unknown }) {
 	return (
 		<div>
 			<div data-testid="flash-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
-				<span style={{ color: `var(--rate-${ratingMeta(d.answer.rating).tone === "none" ? (d.answer.correct ? "good" : "again") : ratingMeta(d.answer.rating).tone})` }}>{d.answer.correct ? "✓" : "✗"}</span>
+				<Verdict rating={d.answer.rating} right={d.answer.correct} />
+				<span>·</span>
 				<span className="min-w-0 truncate">{cut(d.item.gist)}</span>
+				<span>·</span>
 				<span className="shrink-0 text-foreground">{d.answer.title}</span>
 			</div>
 			{d.answer.correct && <div className="pl-4"><ReviewNote note={d.note} /></div>}
@@ -56,9 +70,15 @@ export function ConceptCardLine({ output }: { output: unknown }) {
 	return (
 		<div>
 			<div data-testid="concept-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
-				<span style={g ? { color: `var(--rate-${ratingMeta(g.rating).tone === "none" ? (good ? "good" : "again") : ratingMeta(g.rating).tone})` } : undefined}>{good ? "✓" : g ? "✗" : "…"}</span>
+				{g ? <Verdict rating={g.rating} right={!!good} /> : <span className="shrink-0">… ungraded</span>}
+				<span>·</span>
 				<span className="min-w-0 truncate">{cut(d.pose.probe)}</span>
-				<span className="shrink-0 text-foreground">{g ? g.title : "ungraded"}</span>
+				{g && (
+					<>
+						<span>·</span>
+						<span className="shrink-0 text-foreground">{g.title}</span>
+					</>
+				)}
 			</div>
 			{good && <div className="pl-4"><ReviewNote note={d.note} /></div>}
 		</div>
