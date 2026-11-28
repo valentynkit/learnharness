@@ -32,6 +32,14 @@ describe("flashReveal", () => {
 		assert.deepEqual(m.rows.map((r) => r.label), ["Your pick", "Why not", "Key", "Why"]);
 		assert.equal(m.rows[0]!.text, "a sorted copy");
 	});
+	it("shows what he chose on any miss, rebuttal or not", () => {
+		const noRebuttal = { ...answer(false), rebuttal: null };
+		assert.deepEqual(flashReveal({ item, answer: noRebuttal, picks: [1], dontKnow: false, conf: 90, secs: 3 })!.rows.slice(0, 1), [{ label: "Your pick", text: "a sorted copy" }]);
+		assert.deepEqual(flashReveal({ item, answer: noRebuttal, picks: [1, 2], dontKnow: false, conf: 90, secs: 3 })!.rows[0], { label: "Your pick", text: "a sorted copy; a count table" });
+		assert.deepEqual(flashReveal({ item, answer: noRebuttal, picks: [], dontKnow: true, conf: 90, secs: 3 })!.rows[0], { label: "Your pick", text: "Don't know" });
+		assert.equal(flashReveal({ item, answer: noRebuttal, picks: [1], dontKnow: false, conf: 90, secs: 3 })!.rows.some((r) => r.label === "Why not"), false);
+	});
+
 	it("has no answer toggle for a choice-only card", () => {
 		assert.equal(flashReveal({ item, answer: answer(true), picks: [2], dontKnow: false, conf: 90, secs: 3 })!.answer, undefined);
 	});

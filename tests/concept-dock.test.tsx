@@ -101,6 +101,17 @@ test("reveal shows the target line, feedback and rating; a wrong answer at 80+ i
 	try { assert.match(miss.host.textContent!, /Again.*confident error · you were 90% sure/); } finally { await miss.done(); }
 });
 
+test("n opens the note on a right concept card", async () => {
+	setup();
+	const ok = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: { ...graded(), note: "Held: x. Gap: y. Next time: z." } } }));
+	try {
+		assert.match(ok.host.textContent!, /n note/);
+		assert.doesNotMatch(ok.host.textContent!, /Gap: y/);
+		await key("n");
+		assert.match(ok.host.textContent!, /Gap: y/);
+	} finally { await ok.done(); }
+});
+
 test("a failed grade shows grader unavailable and r retries once", async () => {
 	const calls = setup({ retry: { graded: true } });
 	const ungraded: ConceptResultDetails = { pose: POSE, answer: "x", conf: 50, secs: 9, hints: 0, failures: 1 };

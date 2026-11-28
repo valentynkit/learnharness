@@ -28,7 +28,7 @@ export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 		rows,
 		answer: d.surrendered ? "No idea" : d.answer || undefined,
 		...(g.key !== g.target ? { wholeIdea: g.key } : {}),
-		...(d.note ? { note: d.note } : {}),
+		...(d.note && (g.outcome === "solved" || g.outcome === "solved_with_hints") ? { note: d.note } : {}),
 	};
 }
 
@@ -36,10 +36,10 @@ export function flashReveal(d: FlashResultDetails): RevealModel | null {
 	const a = d.answer;
 	if (!a) return null;
 	const rows: { label: string; text: string }[] = [];
-	if (!a.correct && d.picks.length === 1 && a.rebuttal) {
-		const pick = d.item.options.find((o) => o.n === d.picks[0])?.text;
-		if (pick) rows.push({ label: "Your pick", text: pick });
-		rows.push({ label: "Why not", text: a.rebuttal });
+	if (!a.correct) {
+		const picked = d.dontKnow ? "Don't know" : d.item.options.filter((o) => d.picks.includes(o.n)).map((o) => o.text).join("; ");
+		if (picked) rows.push({ label: "Your pick", text: picked });
+		if (a.rebuttal) rows.push({ label: "Why not", text: a.rebuttal });
 	}
 	rows.push({ label: "Key", text: a.key.join("; " ) }, { label: "Why", text: a.why });
 	const judged = d.recall ? ` (judged ${d.recall}${d.recallWhy ? `: ${d.recallWhy}` : ""})` : "";

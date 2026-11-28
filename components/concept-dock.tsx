@@ -189,6 +189,8 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	const { toolCallId, details } = revealed;
 	const g = details.graded;
 	const [noting, setNoting] = useState(false);
+	const [noteOpen, setNoteOpen] = useState(false);
+	const hasNote = !!details.note && !!g && (g.outcome === "solved" || g.outcome === "solved_with_hints");
 	const [note, setNote] = useState("");
 	const [flagged, setFlagged] = useState(!!details.flagged);
 	const [error, setError] = useState("");
@@ -215,8 +217,8 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 		setNoting(false);
 	};
 
-	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry });
-	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry };
+	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote });
+	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
@@ -225,6 +227,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 			else if (e.key === "k" && f.pastPlan) f.onNext();
 			else if (e.key === "r" && f.retryable) void f.retry();
 			else if (e.key === "b" && f.graded) setNoting(true);
+			else if (e.key === "n" && f.hasNote) setNoteOpen((v) => !v);
 			else if (e.key === "q") f.onEnd();
 			else return;
 			e.preventDefault();
@@ -252,7 +255,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	const conceptModel = conceptReveal(details);
 	return (
 		<div data-testid="concept-reveal" className="flex flex-col gap-2 px-4 py-3">
-			{conceptModel && <ReviewReveal model={conceptModel} />}
+			{conceptModel && <ReviewReveal model={conceptModel} noteOpen={noteOpen} onToggleNote={() => setNoteOpen((v) => !v)} />}
 			{noting && (
 				<input
 					autoFocus
@@ -283,6 +286,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 			<div className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="concept-footer">
 				{!handoff && <span><span className={keyChip}>Enter</span> next</span>}
 				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
+				{hasNote && <span><span className={keyChip}>n</span> note</span>}
 				{!handoff && <span><span className={keyChip}>q</span> stop</span>}
 			</div>
 		</div>
