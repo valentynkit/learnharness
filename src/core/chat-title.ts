@@ -3,7 +3,7 @@
  *  because the prompt reads the id from it. Pure. */
 const OPENING = /^teach (\S+): (.+)$/s;
 
-export function chatTitleFor(text: string): { title: string; openingPrompt?: string } {
+export function chatTitleFor(text: string): { title: string; openingPrompt?: string; topicId?: string } {
 	const m = OPENING.exec(text.trim());
-	return m ? { title: m[2]!.trim(), openingPrompt: text.trim() } : { title: text };
+	return m ? { title: m[2]!.trim(), openingPrompt: text.trim(), topicId: m[1]! } : { title: text };
 }

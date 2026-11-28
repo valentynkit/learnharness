@@ -38,6 +38,8 @@ export interface ChatRecord {
 	/** "review": the day's Review chat (Problems then Concepts). Absent on
 	 *  everything else; legacy review chats are recognised by title. */
 	activity?: "review";
+	/** A Learn chat started from the teach queue: the topic's id, so a renamed topic keeps its chat. */
+	topicId?: string;
 	/** Filed under Archived by the learner. Absent = not archived. */
 	archived?: boolean;
 	/** The session's plan tree (vision §2) — written by plan tools via saveTree. */
@@ -269,6 +271,7 @@ export interface ChatSummary {
 	/** Normalized kind (absent record field reads as teach). */
 	kind: ChatKind;
 	activity?: "review";
+	topicId?: string;
 	archived?: boolean;
 	messageCount: number;
 	/** The session's current phase, derived from the stored plan tree. */

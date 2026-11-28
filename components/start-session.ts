@@ -3,6 +3,8 @@ import { clearOpeningPrompt, OPENING_PROMPT_FAILURE, stashOpeningPrompt } from "
 interface SessionCreation {
 	title: string;
 	kind?: "practice";
+	/** A queued Learn topic's id, stored on the chat. */
+	topicId?: string;
 	/** Sent as the first message when it differs from the title. */
 	openingPrompt?: string;
 	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };

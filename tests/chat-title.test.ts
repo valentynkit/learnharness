@@ -7,7 +7,7 @@ import { teachChatFor } from "../components/teach-queue.tsx";
 import { titleFromPrompt } from "../src/core/contracts/graph.ts";
 
 test("a queued Learn chat is titled by its topic and keeps the id in its first message", () => {
-	assert.deepEqual(chatTitleFor("teach algo.x: Prefix lookups"), { title: "Prefix lookups", openingPrompt: "teach algo.x: Prefix lookups" });
+	assert.deepEqual(chatTitleFor("teach algo.x: Prefix lookups"), { title: "Prefix lookups", openingPrompt: "teach algo.x: Prefix lookups", topicId: "algo.x" });
 	assert.deepEqual(chatTitleFor("binary search on answers"), { title: "binary search on answers" });
 });
 

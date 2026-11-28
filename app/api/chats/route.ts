@@ -20,14 +20,16 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; activity?: unknown; graphContext?: unknown };
+	const body = (await req.json().catch(() => ({}))) as { title?: unknown; kind?: unknown; activity?: unknown; topicId?: unknown; graphContext?: unknown };
 	const title = typeof body.title === "string" ? body.title : "";
 	// Practice sessions (owner, 2026-10-04): kind "practice" marks the
 	// record — the practice agent + its tools from turn 1, no extraction.
 	const kind = body.kind === "practice" ? ("practice" as const) : undefined;
 	// The day's Review chat (2026-11-27): activity "review" files it in the sidebar's Review section.
 	const activity = body.activity === "review" ? ("review" as const) : undefined;
-	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, activity);
+	// A queued topic's id (teach queue), so the queue finds this chat after a rename.
+	const topicId = typeof body.topicId === "string" && body.topicId.length > 0 && body.topicId.length <= 200 ? body.topicId : undefined;
+	const chat = createChat(titleFromPrompt(title || "Untitled session"), kind, activity, topicId);
 	// PER-SESSION MODELS (owner, 2026-09-28): a session owns its model +
 	// thinking level from birth — stamped verbatim from the STRONG slot,
 	// the new-session default. From here the strong slot never reaches

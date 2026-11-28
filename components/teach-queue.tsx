@@ -63,6 +63,7 @@ export interface QueueChat {
 	title: string;
 	kind: string;
 	createdAt: string;
+	topicId?: string;
 }
 
 const COLLAPSED_KEY = "lh-teach-queue-collapsed";
@@ -79,7 +80,8 @@ export function teachChatFor(topic: TeachTopic, chats: readonly QueueChat[]): Qu
 	const prefix = `teach ${topic.id}:`;
 	return chats
 		// The server stores the title as titleFromPrompt makes it (whitespace folded, cut at 72).
-		.filter((c) => c.kind === "teach" && (c.title === titleFromPrompt(topic.title) || c.title.startsWith(prefix)) && (!topic.added || c.createdAt.slice(0, 10) >= topic.added))
+		// A chat that knows its topic matches by id; older chats by title or the old id prefix.
+		.filter((c) => c.kind === "teach" && (c.topicId ? c.topicId === topic.id : c.title === titleFromPrompt(topic.title) || c.title.startsWith(prefix)) && (!topic.added || c.createdAt.slice(0, 10) >= topic.added))
 		.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 }
 
