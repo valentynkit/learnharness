@@ -1,0 +1,96 @@
+// The quiz run model from the transcript (spec 2026-11-28 coherent UX §5.2, phase 3 plan Task 2).
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { quizEnd, quizEndsByCall, quizItems, quizProgress } from "../src/core/quiz-run.ts";
+import type { LhMessage } from "../src/core/native-messages.ts";
+
+const MIN = 60_000;
+let n = 0;
+const call = (id: string, name: string, args: Record<string, unknown>, t: number) =>
+	({ id: `m${n++}`, role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }], stopReason: "toolUse", timestamp: t }) as unknown as LhMessage;
+const result = (id: string, name: string, details: unknown, t: number, isError = false) =>
+	({ id: `m${n++}`, role: "toolResult", toolCallId: id, toolName: name, content: [{ type: "text", text: "ok" }], details, isError, timestamp: t }) as unknown as LhMessage;
+
+const choice = (id: string, item: number, of: number, t: number, answer: Record<string, unknown>) => [
+	call(id, "probe", { question: "q", options: [], explanation: "e", correctAnswer: "a", run: { item, of } }, t),
+	result(id, "probe", { kind: "quiz", answers: [], dontKnow: false, ...answer }, t + MIN),
+];
+const written = (id: string, item: number, of: number, t: number, outcome: string, missClass?: string) => [
+	call(id, "problem", { statement: "s", mode: "recall", modelSolution: "m", run: { item, of } }, t),
+	result(id, "problem", null, t + 1),
+	call(`${id}-c`, "conclude", { outcome, verdict: "v", ...(missClass ? { missClass } : {}) }, t + 2 * MIN),
+	result(`${id}-c`, "conclude", null, t + 2 * MIN + 1),
+];
+
+const run3 = (base: number) => [
+	...choice("a1", 1, 3, base, { correct: true, confidence: 90 }),
+	...choice("a2", 2, 3, base + 3 * MIN, { correct: false, confidence: 85 }),
+	...written("a3", 3, 3, base + 6 * MIN, "surrendered", "cue"),
+];
+
+describe("quizItems", () => {
+	it("grades choice and written items in order", () => {
+		const items = quizItems(run3(0), "chat1");
+		assert.deepEqual(items.map((i) => i.verdict), ["right", "missed", "missed"]);
+		assert.deepEqual(items.map((i) => i.conf), [90, 85, null]);
+		assert.equal(items[2]!.written, true);
+		assert.equal(items[2]!.missClass, "cue");
+		assert.equal(items[0]!.key, "chat1:a1");
+		assert.ok(items.every((i) => i.runId === "a1"));
+	});
+	it("maps outcomes: solved right, solvedWithHints partly, movedOn missed; Don't know is dontknow", () => {
+		const msgs = [
+			...written("w1", 1, 4, 0, "solved"),
+			...written("w2", 2, 4, 10 * MIN, "solvedWithHints"),
+			...written("w3", 3, 4, 20 * MIN, "movedOn"),
+			...choice("c4", 4, 4, 30 * MIN, { dontKnow: true }),
+		];
+		assert.deepEqual(quizItems(msgs, "c").map((i) => i.verdict), ["right", "partly", "missed", "dontknow"]);
+	});
+	it("skips dismissed answers, dismissed problems, refused calls and calls without run", () => {
+		const msgs = [
+			...choice("d1", 1, 3, 0, { dismissed: true }),
+			...written("d2", 2, 3, 5 * MIN, "dismissed"),
+			call("d3", "probe", { question: "q", run: { item: 3, of: 3 } }, 9 * MIN),
+			result("d3", "probe", { kind: "quiz", correct: true, answers: [] }, 9 * MIN + 1, true),
+			call("x", "probe", { question: "q" }, 10 * MIN),
+			result("x", "probe", { kind: "quiz", correct: true, answers: [] }, 10 * MIN + 1),
+		];
+		assert.deepEqual(quizItems(msgs, "c"), []);
+	});
+	it("keeps two runs in one chat apart", () => {
+		const items = quizItems([...run3(0), ...run3(60 * MIN).map((m) => renameIds(m))], "c");
+		assert.deepEqual([...new Set(items.map((i) => i.runId))], ["a1", "b1"]);
+	});
+});
+
+function renameIds(m: LhMessage): LhMessage {
+	return JSON.parse(JSON.stringify(m).replaceAll('"a1', '"b1').replaceAll('"a2', '"b2').replaceAll('"a3', '"b3')) as LhMessage;
+}
+
+describe("quizProgress and quizEnd", () => {
+	it("an unfinished run has progress and no end", () => {
+		const msgs = run3(0).slice(0, 4);
+		assert.deepEqual(quizProgress(msgs), { runId: "a1", item: 2, of: 3, done: false });
+		assert.equal(quizEnd(quizItems(msgs, "c"), "a1"), null);
+	});
+	it("a finished run ends with right, confident errors and minutes", () => {
+		const msgs = run3(0);
+		assert.equal(quizProgress(msgs)?.done, true);
+		const end = quizEnd(quizItems(msgs, "c"), "a1")!;
+		assert.deepEqual(end.lines, ["1 of 3 right · 1 confident error · 8 min"]);
+		assert.equal(end.callId, "a3-c");
+	});
+	it("Don't know is never a confident error; zero errors drop the part", () => {
+		const msgs = [...choice("k1", 1, 2, 0, { correct: true, confidence: 50 }), ...choice("k2", 2, 2, MIN, { dontKnow: true })];
+		assert.deepEqual(quizEnd(quizItems(msgs, "c"), "k1")!.lines, ["1 of 2 right · 2 min"]);
+	});
+	it("quizEndsByCall maps only a finished run's last call", () => {
+		const msgs = [...run3(0), ...run3(60 * MIN).map(renameIds).slice(0, 2)];
+		const ends = quizEndsByCall(msgs, "c");
+		assert.deepEqual([...ends.keys()], ["a3-c"]);
+	});
+	it("no run calls: no progress", () => {
+		assert.equal(quizProgress([]), null);
+	});
+});

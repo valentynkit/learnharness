@@ -123,3 +123,4 @@ export { feedbackLayout, reasoningVisible, type FeedbackSlot } from "./feedback-
 export * from "./rating.ts";
 export * from "./reveal-model.ts";
 export * from "./glossary.ts";
+export * from "./quiz-run.ts";
