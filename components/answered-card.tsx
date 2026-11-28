@@ -23,16 +23,18 @@ import { answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core
 export function AnsweredCard({
 	answer: savedAnswer,
 	input,
-	nextHasFeedback = true,
+	openWhyOnMiss = false,
 }: {
 	answer: QuestionAnswerData;
 	input?: unknown;
-	/** The next quizzing call carries a note on this answer; without one, a miss opens its Why. */
-	nextHasFeedback?: boolean;
+	/** The next quizzing call arrived without a note on this answer: a miss opens its Why. */
+	openWhyOnMiss?: boolean;
 }) {
 	const answer = answerForPresentation(savedAnswer, input);
 	const missed = answer.correct === false || answer.dontKnow;
-	const [whyOpen, setWhyOpen] = useState(missed && !nextHasFeedback); // the tucked explanation (predictions, owner 2026-10-03)
+	// His toggle wins; until he toggles, the Why follows the live layout. The tucked explanation (predictions, owner 2026-10-03).
+	const [whyToggled, setWhyOpen] = useState<boolean | null>(null);
+	const whyOpen = whyToggled ?? (missed && openWhyOnMiss);
 	if (answer.dismissed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
@@ -215,7 +217,7 @@ export function AnsweredCard({
 				<div className="mt-2" data-testid="tucked-explanation">
 					<button
 						type="button"
-						onClick={() => setWhyOpen((v) => !v)}
+						onClick={() => setWhyOpen(!whyOpen)}
 						className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
 					>
 						{whyOpen ? "Hide why" : "Why"}

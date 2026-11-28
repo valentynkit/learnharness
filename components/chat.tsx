@@ -1652,19 +1652,18 @@ export function Chat({
 															}} />;
 														// Pending/streaming questions live in the dock, not the
 														// transcript; answered ones render as graded records.
-														// The ladder's note on the previous answer renders above
-														// this call, outside the dock and its reveal.
+														// The ladder's note on this answer (carried by the next
+														// call) renders under its card, outside any reveal.
 														const slot = part.toolCallId ? feedbackSlots.get(part.toolCallId) : undefined;
-														const note = slot?.feedback ? <FeedbackNote text={slot.feedback} /> : null;
 														if (part.state === "output-available") {
 															return (
 																<Fragment key={pi}>
-																	{note}
-																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} nextHasFeedback={slot?.nextHasFeedback ?? false} />
+																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} openWhyOnMiss={slot?.openWhyOnMiss ?? false} />
+																	{slot?.noteAfter ? <FeedbackNote text={slot.noteAfter} /> : null}
 																</Fragment>
 															);
 														}
-														return note ? <Fragment key={pi}>{note}</Fragment> : null;
+														return null;
 													}
 													default: {
 														// A tool call being WRITTEN (owner, streaming round 2026-10-01):
