@@ -1,23 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDownIcon } from "lucide-react";
 import { blurAfterPointerClick } from "@/components/focus-hygiene";
 import { cn } from "@/lib/utils";
 import { PathText } from "@/components/file-path-chip";
+import { Fold } from "@/components/kit";
+import { ROLE } from "@/lib/type-roles";
+import { GLOSSARY } from "@/src/core";
 
 /** The unified user-thinking row (owner round, 2026-10-05): ONE visual
  *  language for every surface where the learner's own thinking renders —
  *  practice thinking traces, the reading channel lifted above the answered
  *  card, the quiz answer's thinking inside its container. It arrives as
  *  a trigger row in the exact register of the agent's reasoning rows
- *  (muted label + chevron + hover affordance); expanding opens the quote
- *  block — rail, 50% opacity, italics. The italics + the half-opacity
- *  text are the inner-voice signature; the rail marks it as learner
- *  material. No shell, no border: document material, full width.
+ *  (the shared Fold trigger); expanding opens his words in prose behind
+ *  the rail. The rail marks it as learner material. No shell, no border:
+ *  document material, full width.
  *
- *  The glance-level law (owner): user thinking = rail + 50% italic;
- *  agent thinking = no rail.
+ *  The glance-level law (owner): user thinking = rail; agent thinking =
+ *  no rail.
  *
  *  THE DOCUMENT, ALL-IN (owner rounds two+three, 2026-10-07): no chat
  *  sides — user rows are full-width CARD-COLOR BANDS (the band is the
@@ -67,7 +68,7 @@ function subscribeUserThinking(fn: (open: boolean) => void): () => void {
 }
 
 export function ThinkingBlock({
-	label = "YOUR THINKING",
+	label = GLOSSARY.yourThinking,
 	text,
 	testId,
 	dataCommit,
@@ -114,22 +115,20 @@ export function ThinkingBlock({
 				inCard ? "" : "bg-card",
 			)}
 		>
-			<button
-				type="button"
-				data-testid={testId ? `${testId}-trigger` : undefined}
-				onClick={(e) => {
+			{/* The trigger is the shared Fold (spec 2026-11-28 coherent UX §4.4); the rail stays, the
+			    text is his words in prose (§4.2). Controlled: the ⌘T store can set every row. */}
+			<Fold
+				label={label}
+				testId={testId ? `${testId}-fold` : "thinking-fold"}
+				triggerTestId={testId ? `${testId}-trigger` : undefined}
+				open={open}
+				onToggle={(e) => {
 					setOpen((v) => !v);
-					blurAfterPointerClick(e);
+					if (e) blurAfterPointerClick(e);
 				}}
-				aria-expanded={open}
-				className="flex w-full items-center gap-2 font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
 			>
-				{label}
-				<ChevronDownIcon className={cn("size-4 shrink-0 transition-transform", open ? "rotate-180" : "rotate-0")} />
-			</button>
-			{open && (
-				<span className="lh-prose mt-1.5 block whitespace-pre-wrap text-[15px] italic text-foreground/50"><PathText text={text} /></span>
-			)}
+				<span className={`block whitespace-pre-wrap ${ROLE.hisWords}`}><PathText text={text} /></span>
+			</Fold>
 		</div>
 	);
 }

@@ -178,7 +178,10 @@ describe("the practice transcript cards", () => {
 
 	it("ThinkingCard: one label, right side, expanded arrival (owner round, 2026-10-07)", () => {
 		const trace = renderToStaticMarkup(<ThinkingCard data={{ problemCallId: "c", commit: false, text: "stuck at step two" }} />);
-		assert.match(trace, /YOUR THINKING/);
+		// A practice submission is his answer (spec 2026-11-28 coherent UX §5.3), in his-words prose (§4.2).
+		assert.match(trace, /Your answer/);
+		assert.doesNotMatch(trace, /YOUR THINKING|italic|text-\[15px\]|\/50/);
+		assert.match(trace, /font-prose/);
 		// Transcript rows arrive EXPANDED (clearly conveyed as sent) as
 		// full-width card-color bands with the 6px rail (the document,
 		// all-in — owner round two, 2026-10-07).
@@ -187,7 +190,7 @@ describe("the practice transcript cards", () => {
 		assert.ok(trace.includes("bg-card"), "the card-color band");
 		assert.ok(trace.includes("border-l-[calc(3ch-14px)]"), "narrow rail inside the 3ch inset");
 		const legacy = renderToStaticMarkup(<ThinkingCard data={{ problemCallId: "c", commit: true, text: "It is 42." }} />);
-		assert.match(legacy, /YOUR THINKING/);
+		assert.match(legacy, /Your answer/);
 		assert.doesNotMatch(legacy, /Your solution/);
 	});
 });

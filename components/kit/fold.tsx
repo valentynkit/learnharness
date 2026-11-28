@@ -1,24 +1,24 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { ROLE } from "@/lib/type-roles";
 import { KEY_CHIP } from "./key-hint";
 
 /** Fold state: controlled when `open` is given; otherwise it follows `defaultOpen` until he
  *  toggles, then his state wins. `onToggle` only reports the click. */
-export function useFoldState({ defaultOpen = false, open, onToggle }: { defaultOpen?: boolean; open?: boolean; onToggle?: () => void }) {
+export function useFoldState({ defaultOpen = false, open, onToggle }: { defaultOpen?: boolean; open?: boolean; onToggle?: (e?: MouseEvent<HTMLButtonElement>) => void }) {
 	const [toggled, setToggled] = useState<boolean | null>(null);
 	const shown = open ?? toggled ?? defaultOpen;
-	const toggle = () => {
+	const toggle = (e?: MouseEvent<HTMLButtonElement>) => {
 		if (open === undefined) setToggled(!shown);
-		onToggle?.();
+		onToggle?.(e);
 	};
 	return { shown, toggle };
 }
 
-function Trigger({ label, shown, hint, onClick, foldId }: { label: string; shown: boolean; hint?: string; onClick: () => void; foldId?: string }) {
+function Trigger({ label, shown, hint, onClick, foldId, testId }: { label: string; shown: boolean; hint?: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; foldId?: string; testId?: string }) {
 	return (
-		<button type="button" aria-expanded={shown} data-fold-id={foldId} onClick={onClick} className={`${ROLE.label} transition-colors hover:text-foreground`}>
+		<button type="button" aria-expanded={shown} data-fold-id={foldId} data-testid={testId} onClick={onClick} className={`${ROLE.label} transition-colors hover:text-foreground`}>
 			{shown ? "▾" : "▸"} {label}
 			{hint && <span className={`ml-1.5 ${KEY_CHIP}`}>{hint}</span>}
 		</button>
@@ -33,20 +33,22 @@ export function Fold({
 	onToggle,
 	hint,
 	testId = "fold",
+	triggerTestId,
 	children,
 }: {
 	label: string;
 	defaultOpen?: boolean;
 	open?: boolean;
-	onToggle?: () => void;
+	onToggle?: (e?: MouseEvent<HTMLButtonElement>) => void;
 	hint?: string;
 	testId?: string;
+	triggerTestId?: string;
 	children: ReactNode;
 }) {
 	const { shown, toggle } = useFoldState({ defaultOpen, open, onToggle });
 	return (
 		<div data-testid={testId}>
-			<Trigger label={label} shown={shown} hint={hint} onClick={toggle} />
+			<Trigger label={label} shown={shown} hint={hint} onClick={toggle} testId={triggerTestId ?? `${testId}-trigger`} />
 			{shown && <div className="mt-1.5">{children}</div>}
 		</div>
 	);
