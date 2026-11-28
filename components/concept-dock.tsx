@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { ReviewReveal } from "@/components/review-reveal";
+import { FooterKeys, Notice } from "@/components/kit";
+import { ROLE, resultColor } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
 import {
 	CONFIDENCE_STOPS,
@@ -17,7 +19,7 @@ import {
 	type ConceptResultDetails,
 	type TodayBlock,
 } from "@/src/core";
-import { ConfidenceSlider, keyChip, label, typingTarget } from "@/components/flash-dock";
+import { ConfidenceSlider, keyChip, typingTarget } from "@/components/flash-dock";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { conceptCall } from "@/components/use-concepts";
 
@@ -133,8 +135,9 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	};
 	const stepConf = (d: number) => setConfIdx((i) => Math.max(0, Math.min(CONFIDENCE_STOPS.length - 1, i + d)));
 
-	const state = useRef({ onEnd, pickOption, hasOptions: !!options, askHint, showOptions, canHint: !!pose.hintAvailable, canOptions: !!pose.hasOptions });
-	state.current = { onEnd, pickOption, hasOptions: !!options, askHint, showOptions, canHint: !!pose.hintAvailable, canOptions: !!pose.hasOptions };
+	const surrender = () => void send({ action: "surrender", secs: secs() });
+	const state = useRef({ onEnd, pickOption, hasOptions: !!options, askHint, showOptions, canHint: !!pose.hintAvailable, canOptions: !!pose.hasOptions, busy, surrender });
+	state.current = { onEnd, pickOption, hasOptions: !!options, askHint, showOptions, canHint: !!pose.hintAvailable, canOptions: !!pose.hasOptions, busy, surrender };
 	const optionsBox = useRef<HTMLDivElement | null>(null);
 	// Revealed options take the focus, so Enter cannot land on a surrender button.
 	useEffect(() => {
@@ -160,6 +163,12 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			} else if (e.key === "o" && state.current.canOptions && !state.current.hasOptions) {
 				e.preventDefault();
 				void state.current.showOptions();
+			} else if (state.current.busy) {
+				// Grading: the answer is in, nothing below changes it.
+				return;
+			} else if (e.key === "0") {
+				e.preventDefault();
+				state.current.surrender();
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 				e.preventDefault();
 				stepConf(e.key === "ArrowLeft" ? -1 : 1);
@@ -174,18 +183,18 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 
 	return (
 		<div data-testid="concept-dock" className="flex flex-col gap-3 px-4 py-3">
-			<div className={label}>Concept</div>
-			{pose.setup && <ToolContentResponse className="lh-prose text-lg">{pose.setup}</ToolContentResponse>}
+			<div className={ROLE.eyebrow}>{pose.format ? `Concept card · ${pose.format}` : "Concept card"}</div>
+			{pose.setup && <div className={ROLE.reading}><ToolContentResponse>{pose.setup}</ToolContentResponse></div>}
 			{pose.code && <ToolContentResponse>{`\`\`\`${pose.lang ?? ""}\n${pose.code}\n\`\`\``}</ToolContentResponse>}
-			<p data-testid="concept-probe" className="font-prose text-lg leading-snug">{pose.probe}</p>
+			<p data-testid="concept-probe" className={ROLE.reading}>{pose.probe}</p>
 			{pose.give && pose.give.length > 0 && (
-				<p data-testid="concept-give" className="font-ui text-lg text-muted-foreground">{GLOSSARY.give}: {pose.give.join(" · ")}</p>
+				<p data-testid="concept-give" className={`${ROLE.label} text-sm`}>{GLOSSARY.give}: {pose.give.join(" · ")}</p>
 			)}
-			{hint && <p data-testid="concept-hint-text" className="font-prose text-lg leading-snug text-muted-foreground">Hint: {hint}</p>}
+			{hint && <p data-testid="concept-hint-text" className={ROLE.reading}>Hint: {hint}</p>}
 			{options ? (
 				<div ref={optionsBox} className="flex flex-col gap-2" data-testid="concept-options">
 					{options.map((o, i) => (
-						<button key={i} type="button" data-testid="concept-option" disabled={busy} onClick={() => pickOption(i)} className="flex items-baseline gap-2 rounded-lg border bg-background px-3 py-2 text-left font-prose text-lg leading-snug hover:bg-muted">
+						<button key={i} type="button" data-testid="concept-option" disabled={busy} onClick={() => pickOption(i)} className={`flex items-baseline gap-2 rounded-lg border bg-background px-3 py-2 text-left hover:bg-muted ${ROLE.reading}`}>
 							<span className={keyChip}>{i + 1}</span>
 							{o}
 						</button>
@@ -212,19 +221,19 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 							stepConf(e.key === "ArrowLeft" ? -1 : 1);
 						}
 					}}
-					className="min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 font-prose text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					className={`min-h-24 w-full resize-y rounded-lg border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring ${ROLE.hisWords}`}
 				/>
 			)}
-			<ConfidenceSlider idx={confIdx} onChange={setConfIdx} />
+			<ConfidenceSlider idx={confIdx} onChange={setConfIdx} disabled={busy} />
 			<div className="flex items-center justify-between">
 				<span className="flex gap-4">
 					{pose.hasOptions && !options ? (
 						<button key="show-options" type="button" data-testid="concept-show-options" disabled={busy} onClick={() => void showOptions()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							No idea, show options <span className={keyChip}>o</span>
+							{GLOSSARY.showOptions} <span className={keyChip}>o</span>
 						</button>
 					) : (
-						<button key="show-key" type="button" data-testid="concept-no-idea" disabled={busy} onClick={() => void send({ action: "surrender", secs: secs() })} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							No idea, show key
+						<button key="show-key" type="button" data-testid="concept-no-idea" disabled={busy} onClick={surrender} className="font-ui text-xs text-muted-foreground hover:text-foreground">
+							{GLOSSARY.dontKnow} <span className={keyChip}>0</span>
 						</button>
 					)}
 					{pose.hintAvailable && !hint && (
@@ -233,9 +242,9 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 						</button>
 					)}
 				</span>
-				<span className="font-ui text-xs text-muted-foreground">{busy ? "Checking…" : options ? <><span className={keyChip}>1-{options.length}</span> choose</> : <><span className={keyChip}>Enter</span> check</>}</span>
+				{busy ? <span className={ROLE.chrome}>Checking…</span> : <FooterKeys keys={options ? [{ k: `1-${options.length}`, label: "choose" }] : [{ k: "Enter", label: "check" }]} />}
 			</div>
-			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{error && <Notice level="error" text={error} />}
 			<div className="flex justify-end font-ui text-xs text-muted-foreground">
 				<button type="button" data-testid="concept-end" onClick={onEnd} className="hover:text-foreground">
 					<span className={keyChip}>q</span> stop
@@ -308,15 +317,20 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	if (!g) {
 		return (
 			<div data-testid="concept-reveal" className="flex flex-col gap-2 px-4 py-3">
-				<p className="font-prose text-sm italic text-muted-foreground">{details.surrendered ? "No idea" : `You said: ${details.answer}`}</p>
-				<p data-testid="concept-grader-out" className="font-ui text-sm text-muted-foreground">
-					grader unavailable{retryable ? " · r retry" : ""}
-				</p>
-				{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-				<div className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="concept-footer">
-					{retryable && <span><span className={keyChip}>r</span> retry</span>}
-					<span><span className={keyChip}>Enter</span> next</span>
-					<span><span className={keyChip}>q</span> stop</span>
+				<div>
+					<div className={ROLE.label}>{GLOSSARY.yourAnswer}</div>
+					<p className={`whitespace-pre-wrap ${ROLE.hisWords}`}>{details.surrendered ? GLOSSARY.dontKnow : details.answer}</p>
+				</div>
+				<div data-testid="concept-grader-out">
+					{retryable ? (
+						<Notice level="warn" text="Grader unavailable." action={{ label: "Retry", onClick: () => void retry() }} />
+					) : (
+						<Notice level="info" text="Grader unavailable; this answer stays ungraded. Enter moves on." />
+					)}
+				</div>
+				{error && <Notice level="error" text={error} />}
+				<div data-testid="concept-footer">
+					<FooterKeys keys={[{ k: "r", label: "retry", show: retryable }, { k: "Enter", label: "next" }, { k: "q", label: "stop" }]} />
 				</div>
 			</div>
 		);
@@ -336,27 +350,25 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 				</div>
 			)}
 			{voided && <p data-testid="concept-voided" className="font-ui text-sm text-muted-foreground">Not counted: this review does not count toward your schedule.</p>}
-			{error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+			{error && <Notice level="error" text={error} />}
 			{handoff && (
 				<div data-testid="concepts-handoff" className="flex flex-col gap-0.5 font-ui text-xs text-muted-foreground">
 					<div>
 						<span className="text-foreground">Concept cards</span> {handoff.done} done in {handoff.minutes} min ·{" "}
-						<span className="text-[var(--res-good)]">{handoff.recalled} from memory</span> · <span className="text-[var(--res-help)]">{handoff.helped} with help</span> ·{" "}
-						<span className="text-[var(--res-miss)]">{handoff.missed} missed</span>
+						<span style={{ color: resultColor("good") }}>{handoff.recalled} from memory</span> · <span style={{ color: resultColor("help") }}>{handoff.helped} with help</span> ·{" "}
+						<span style={{ color: resultColor("miss") }}>{handoff.missed} missed</span>
 					</div>
 					<div className="text-right">Enter finish{handoff.more ? " · k more concept cards" : ""} · q stop</div>
 				</div>
 			)}
-			<div className="flex flex-wrap gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="concept-footer">
-				{!handoff && <span><span className={keyChip}>Enter</span> next</span>}
-				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
-				{hasNote && <span><span className={keyChip}>n</span> note</span>}
+			<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="concept-footer">
+				<FooterKeys keys={[{ k: "Enter", label: "next", show: !handoff }, { k: "b", label: flagged ? "flagged" : "flag" }, { k: "n", label: "note", show: hasNote }]} />
 				{sw && (
 					<button type="button" data-testid="concept-switch" onClick={onSwitch} className="hover:text-foreground">
 						<span className={keyChip}>d</span> {sw.name} · {sw.left} left
 					</button>
 				)}
-				{!handoff && <span><span className={keyChip}>q</span> stop</span>}
+				{!handoff && <FooterKeys keys={[{ k: "q", label: "stop" }]} />}
 			</div>
 		</div>
 	);

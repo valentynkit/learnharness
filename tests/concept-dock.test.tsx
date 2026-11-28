@@ -79,7 +79,7 @@ test("Enter submits the answer with confidence and seconds from the pose time", 
 	} finally { await done(); }
 });
 
-test("No idea, show key surrenders without an answer", async () => {
+test("Don't know surrenders without an answer (spec 2026-11-28 coherent UX §4.3)", async () => {
 	const calls = setup();
 	const { host, done } = await mount(dock());
 	try {
@@ -118,12 +118,20 @@ test("a failed grade shows grader unavailable and r retries once", async () => {
 	const ungraded: ConceptResultDetails = { pose: POSE, answer: "x", conf: 50, secs: 9, hints: 0, failures: 1 };
 	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: ungraded } }));
 	try {
-		assert.match(host.textContent!, /grader unavailable · r retry/);
+		// A warn notice with its next action (spec §5.5, §5.7).
+		const notice = host.querySelector('[data-testid="concept-grader-out"] [data-testid="notice"]')!;
+		assert.equal(notice.getAttribute("data-level"), "warn");
+		assert.match(notice.textContent!, /Grader unavailable/);
+		assert.match(notice.textContent!, /Retry/);
+		assert.match(host.textContent!, /r retry/);
 		await key("r");
 		assert.deepEqual([calls[0]!.body.action, calls[0]!.body.toolCallId], ["retry", ID]);
 	} finally { await done(); }
 	const second = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: { ...ungraded, failures: 2 } } }));
-	try { assert.doesNotMatch(second.host.textContent!, /r retry/); } finally { await second.done(); }
+	try {
+		assert.doesNotMatch(second.host.textContent!, /r retry/);
+		assert.equal(second.host.querySelector('[data-testid="concept-grader-out"] [data-testid="notice"]')!.getAttribute("data-level"), "info");
+	} finally { await second.done(); }
 });
 
 test("the end-of-plan line offers finish and more concepts; k asks for the next card", async () => {
@@ -307,7 +315,8 @@ test("the hint reads at reading size", async () => {
 	try {
 		await act(async () => { window.dispatchEvent(keyEvent("¬", { altKey: true, code: "KeyH" })); });
 		const cls = host.querySelector('[data-testid="concept-hint-text"]')!.getAttribute("class")!;
-		assert.match(cls, /text-lg/);
+		// Reading size is his setting (spec 2026-11-28 coherent UX §7a.1), not a fixed text-lg.
+		assert.match(cls, /--lh-prose-size/);
 		assert.doesNotMatch(cls, /text-sm|italic/);
 	} finally { await done(); }
 });
@@ -361,4 +370,49 @@ test("d switches to problem cards when they have cards left; hidden when none", 
 		await key("d");
 		assert.deepEqual(log, ["switch"]);
 	} finally { await second.done(); }
+});
+
+// Phase 4: the concept-card dock on the foundation (spec 2026-11-28 coherent UX §5.5).
+test("pending card: eyebrow with the format, reading text, Show options and Don't know, no No idea", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, pose: { ...POSE, format: "predict", hasOptions: true }, posedAt: Date.now() } }));
+	try {
+		const t = host.textContent!;
+		assert.match(t, /Concept card · predict/);
+		assert.match(t, /Show options/);
+		assert.doesNotMatch(t, /No idea/);
+		assert.match(host.innerHTML, /--lh-prose-size/);
+		assert.doesNotMatch(host.innerHTML, /text-lg|text-destructive/);
+	} finally { await done(); }
+});
+
+test("0 outside the box is Don't know; inside the box it types", async () => {
+	const calls = setup();
+	const { host, done } = await mount(dock());
+	try {
+		const box = host.querySelector<HTMLTextAreaElement>('[data-testid="concept-answer"]')!;
+		await act(async () => { box.dispatchEvent(keyEvent("0")); });
+		assert.equal(calls.length, 0, "typing a 0 sends nothing");
+		await key("0");
+		assert.equal(calls[0]!.body.action, "surrender");
+	} finally { await done(); }
+});
+
+test("while grading the slider is disabled and arrows and 0 do nothing", async () => {
+	let release: () => void = () => {};
+	const calls: Record<string, unknown>[] = [];
+	(globalThis as Record<string, unknown>).fetch = (_u: string, init: { body: string }) => {
+		calls.push(JSON.parse(init.body));
+		return new Promise<Response>((r) => { release = () => r(new Response("{}", { status: 200 })); });
+	};
+	const { host, done } = await mount(dock());
+	try {
+		const box = host.querySelector<HTMLTextAreaElement>('[data-testid="concept-answer"]')!;
+		box.value = "an answer";
+		await act(async () => { box.dispatchEvent(keyEvent("Enter")); });
+		assert.ok(host.querySelector('input[type="range"]')!.hasAttribute("disabled"));
+		await key("0");
+		assert.equal(calls.length, 1, "0 sends nothing while grading");
+		release();
+	} finally { await done(); }
 });

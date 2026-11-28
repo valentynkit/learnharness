@@ -2496,7 +2496,7 @@ function DockOverlay({
 									chatId={chatId}
 									pending={flash.concepts.pending}
 									revealed={flash.concepts.revealed}
-									onNext={flash.concepts.next}
+									onNext={flash.requestNext}
 									onEnd={flash.concepts.end}
 									review={review}
 									today={flash.today}
