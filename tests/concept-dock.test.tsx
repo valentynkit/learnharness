@@ -289,3 +289,55 @@ test("flag shows four reasons", async () => {
 		assert.match(host.textContent!, /Not counted/);
 	} finally { await done(); }
 });
+
+test("Alt+H works anywhere on the page, not only in the answer box", async () => {
+	const calls = setup({ hint: { hint: "Think about what limits the area." } });
+	const { host, done } = await mount(dock());
+	try {
+		await act(async () => { window.dispatchEvent(keyEvent("¬", { altKey: true, code: "KeyH" })); });
+		assert.deepEqual(calls.map((c) => c.body.action), ["hint"]);
+		assert.match(host.querySelector('[data-testid="concept-hint-text"]')!.textContent!, /limits the area/);
+	} finally { await done(); }
+});
+
+test("the hint reads at reading size", async () => {
+	setup({ hint: { hint: "Think about what limits the area." } });
+	const { host, done } = await mount(dock());
+	try {
+		await act(async () => { window.dispatchEvent(keyEvent("¬", { altKey: true, code: "KeyH" })); });
+		const cls = host.querySelector('[data-testid="concept-hint-text"]')!.getAttribute("class")!;
+		assert.match(cls, /text-lg/);
+		assert.doesNotMatch(cls, /text-sm|italic/);
+	} finally { await done(); }
+});
+
+test("o shows the options; focus moves to the first option and the no-idea button is a new element", async () => {
+	const calls = setup({ options: { options: ["smaller", "taller"] } });
+	const pose: ConceptPose = { ...POSE, hasOptions: true };
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, pose, posedAt: Date.now() } }));
+	try {
+		assert.match(host.querySelector('[data-testid="concept-show-options"]')!.textContent!, /o/);
+		const before = host.querySelector('[data-testid="concept-show-options"]')!;
+		// linkedom keeps no activeElement, so record who gets focus().
+		const focused: unknown[] = [];
+		const proto = dom.window.HTMLElement.prototype as unknown as { focus?: () => void };
+		const orig = proto.focus;
+		proto.focus = function (this: unknown) { focused.push(this); };
+		await act(async () => { window.dispatchEvent(keyEvent("o")); });
+		assert.deepEqual(calls.map((c) => c.body.action), ["options"]);
+		const noIdea = host.querySelector('[data-testid="concept-no-idea"]')!;
+		assert.ok(noIdea !== before, "distinct buttons, so focus cannot stay on a surrender");
+		proto.focus = orig;
+		assert.ok(focused.at(-1) === host.querySelector('[data-testid="concept-option"]'), "first option is focused");
+	} finally { await done(); }
+});
+
+test("n opens the note on a missed card too, matching the reveal", async () => {
+	setup();
+	const miss = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: { ...graded({}, { outcome: "wrong", rating: 1, points: [{ point: "p", hit: false, note: "" }], modelAnswer: "m" }), note: "Held: x. Gap: y. Next time: z." } } }));
+	try {
+		assert.match(miss.host.textContent!, /n note/);
+		await key("n");
+		assert.match(miss.host.textContent!, /Gap: y/);
+	} finally { await miss.done(); }
+});

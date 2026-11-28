@@ -42,6 +42,20 @@ describe("scriptExact", () => {
 		const p = { ...base, format: "predict" as const, exact: "`n  (n-1)/2`" };
 		assert.equal(scriptExact(p, 'It is "N (N-1)/2" total'), true);
 	});
+	it("accepts the same value written differently", () => {
+		const pr = (exact: string) => ({ ...base, format: "predict" as const, exact });
+		assert.equal(scriptExact(pr("[5,4,2]"), "[5, 4, 2]"), true);
+		assert.equal(scriptExact(pr("65, 90, 97, 122, 58"), "65 90 97 122 58"), true);
+		assert.equal(scriptExact(pr("-1, 6, 1"), "-1 6 1"), true);
+		assert.equal(scriptExact(pr("2, 3"), "it prints 2 3"), true);
+		assert.equal(scriptExact(pr("3 3, 2 2"), "3 3 2 2"), true);
+		assert.equal(scriptExact(pr("it doesn't compile"), "does not compile"), true);
+		assert.equal(scriptExact(pr("doesn't compile"), "it does not compile"), true);
+		assert.equal(scriptExact(pr("two"), "2"), true);
+		assert.equal(scriptExact(pr("2"), "Two"), true);
+		assert.equal(scriptExact(pr("[5,4,2]"), "[5, 4, 3]"), false);
+		assert.equal(scriptExact(pr("-1, 6, 1"), "1 6 1"), false);
+	});
 	it("pick compares the chosen option", () => {
 		const pick = { ...base, format: "pick" as const, exact: "O(n^2)", options: ["O(n)", "O(n^2)", "O(1)"] };
 		assert.equal(scriptExact(pick, " o(n^2) "), true);
@@ -102,10 +116,10 @@ describe("parseItemGrade", () => {
 		assert.equal(parseItemGrade('{"points": [{"hit": "yes", "note": "a"}, {"hit": true, "note": "b"}], "trap": null, "feedback": "f"}', base), null);
 		assert.equal(parseItemGrade('{"points": [{"hit": true, "note": "a"}, {"hit": true, "note": "b"}], "trap": null}', base), null);
 	});
-	it("needs a valid class whenever a point missed or a trap was stated", () => {
+	it("files a missed point with no valid class as structural", () => {
 		const miss = (cls: string) => `{"points": [{"hit": true, "note": "a"}, {"hit": false, "note": "b"}], "trap": null, "class": ${cls}, "feedback": "f"}`;
-		assert.equal(parseItemGrade(miss("null"), base), null);
-		assert.equal(parseItemGrade(miss('"vibes"'), base), null);
+		assert.equal(parseItemGrade(miss("null"), base)?.missClass, "structural");
+		assert.equal(parseItemGrade(miss('"vibes"'), base)?.missClass, "structural");
 		assert.equal(parseItemGrade(miss('"prereq:algo.two-pointer"'), base)?.missClass, "prereq:algo.two-pointer");
 		assert.equal(parseItemGrade(miss('"execution"'), base)?.missClass, "execution");
 		const clean = '{"points": [{"hit": true, "note": "a"}, {"hit": true, "note": "b"}], "trap": null, "feedback": "f"}';
@@ -131,8 +145,8 @@ describe("parseItemGrade trap without class", () => {
 		assert.equal(g?.trap, null);
 		assert.equal(g?.missClass, null);
 	});
-	it("still needs a class when a point missed", () => {
-		assert.equal(parseItemGrade('{"points": [{"hit": true, "note": "a"}, {"hit": false, "note": "b"}], "trap": "T1", "class": null, "feedback": "f"}', base, ["T1"]), null);
+	it("a missed point with a trap but no class files as structural", () => {
+		assert.equal(parseItemGrade('{"points": [{"hit": true, "note": "a"}, {"hit": false, "note": "b"}], "trap": "T1", "class": null, "feedback": "f"}', base, ["T1"])?.missClass, "structural");
 	});
 });
 

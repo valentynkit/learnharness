@@ -53,13 +53,30 @@ export interface ItemGradeInput {
 	answer: string;
 }
 
-const normalise = (s: string) =>
-	s
-		.toLowerCase()
-		.replace(/\s+/g, " ")
-		.trim()
-		.replace(/^[`"']+|[`"']+$/g, "")
-		.trim();
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+const CONTRACTIONS: [RegExp, string][] = [
+	[/\bdoesn't\b/g, "does not"],
+	[/\bdon't\b/g, "do not"],
+	[/\bisn't\b/g, "is not"],
+	[/\bcan't\b/g, "can not"],
+	[/\bcannot\b/g, "can not"],
+	[/\bwon't\b/g, "will not"],
+];
+
+/** Lowercase, no brackets or quotes, commas and spaces as one separator, contractions expanded, number words as digits, filler "it" and "the" dropped. */
+const normalise = (s: string) => {
+	let t = s.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+	for (const [re, to] of CONTRACTIONS) t = t.replace(re, to);
+	t = t.replace(/[[\](){}`"]|'(?![a-z])|(?<![a-z])'/g, " ").replace(/,/g, " ");
+	return t
+		.split(/\s+/)
+		.filter((w) => w && w !== "it" && w !== "the")
+		.map((w) => {
+			const n = NUMBER_WORDS.indexOf(w);
+			return n >= 0 ? String(n) : w;
+		})
+		.join(" ");
+};
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -70,7 +87,7 @@ export function scriptExact(item: Item, answer: string): boolean {
 	const got = normalise(answer);
 	if (!want) return false;
 	if (item.format === "pick") return got === want;
-	const re = new RegExp(`(?<![a-z0-9_.-])${escapeRe(want).replace(/ /g, "\\s+")}(?![a-z0-9_]|[.,]\\d)`);
+	const re = new RegExp(`(?<![a-z0-9_.-])${escapeRe(want).replace(/ /g, "\\s+")}(?![a-z0-9_]|\\.\\d)`);
 	return re.test(got);
 }
 
@@ -123,8 +140,8 @@ export function itemGradeMessage(input: ItemGradeInput): string {
 const oneLine = (s: string) => s.replace(/\s*\n+\s*/g, " ").trim();
 
 /**
- * Null unless there is exactly one well-formed point per required point and, when a point missed, a valid class.
- * With `traps`, a stated trap not exactly in the list is dropped; a kept trap without a valid class files as discrimination.
+ * Null unless there is exactly one well-formed point per required point.
+ * A missed point without a valid class files as structural; with `traps`, a stated trap not exactly in the list is dropped, and a kept trap without a valid class files as discrimination.
  */
 export function parseItemGrade(text: string, item: Item, traps?: string[]): ItemGrade | null {
 	const j = firstJson(text);
@@ -141,8 +158,7 @@ export function parseItemGrade(text: string, item: Item, traps?: string[]): Item
 	if (trap !== null && traps && !traps.includes(trap)) trap = null;
 	const pointMissed = points.some((p) => !p.hit);
 	const validClass = cls !== null && MISS_CLASS.test(cls);
-	if (pointMissed && !validClass) return null;
-	const missClass = pointMissed || trap !== null ? (validClass ? cls : "discrimination") : null;
+	const missClass = pointMissed ? (validClass ? cls : "structural") : trap !== null ? (validClass ? cls : "discrimination") : null;
 	return { points, trap, missClass, feedback: oneLine(j.feedback).slice(0, 240) };
 }
 

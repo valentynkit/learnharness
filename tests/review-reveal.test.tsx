@@ -26,6 +26,24 @@ describe("conceptReveal", () => {
 	});
 });
 
+describe("conceptReveal, surrendered v2 card", () => {
+	const v2 = { pose: { id: "algo.inv", probe: "p", iid: "algo.inv-1" } as never, answer: "", conf: 0, secs: 5, hints: 0 as const, failures: 0, surrendered: true };
+	it("shows the required points as missed and the model answer", () => {
+		const points = [{ point: "names the base case", hit: false, note: "" }];
+		const m = conceptReveal({ ...v2, graded: { ...graded, outcome: "surrendered", rating: 1, points, modelAnswer: "The base case plus induction." } })!;
+		assert.deepEqual(m.points, points);
+		assert.equal(m.modelAnswer, "The base case plus induction.");
+		assert.equal(m.rows.length, 0);
+		assert.equal(m.answer, "No idea");
+	});
+	it("takes the v2 branch from the iid even when no points were stored", () => {
+		const m = conceptReveal({ ...v2, graded: { ...graded, outcome: "surrendered", rating: 1, modelAnswer: "The base case plus induction." } })!;
+		assert.equal(m.modelAnswer, "The base case plus induction.");
+		assert.equal(m.rows.length, 0);
+		assert.ok(m.keyWhy);
+	});
+});
+
 describe("flashReveal", () => {
 	it("leads a single-pick miss with the pick and why not", () => {
 		const m = flashReveal({ item, answer: answer(false), picks: [1], dontKnow: false, conf: 90, secs: 3 })!;

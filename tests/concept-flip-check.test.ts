@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { differingPoints, eligibleEvents, verdict, type ReviewEvent } from "../scripts/concept-flip-check.ts";
+import { differingPoints, eligibleEvents, tally, verdict, type ReviewEvent } from "../scripts/concept-flip-check.ts";
 
 const rev = (t: string, over: Partial<ReviewEvent> = {}): ReviewEvent => ({
 	kind: "review", t, concept: "c.a", iid: `i-${t}`, answer: "x", grader: "app:sonnet:g5", points: [{ point: "p", hit: true }], ...over,
@@ -33,4 +33,18 @@ test("verdict switches above 10 percent", () => {
 	assert.equal(verdict(40, 4), "verdict: one call holds");
 	assert.equal(verdict(40, 5), "verdict: bring back three votes");
 	assert.equal(verdict(0, 0), "verdict: one call holds");
+});
+
+test("eligibleEvents keeps only reviews graded by the current prompt version", () => {
+	const events = [rev("2026-11-28T10:00:00+02:00", { grader: "app:sonnet:g4" }), rev("2026-11-28T11:00:00+02:00", { grader: "app:sonnet:g5" })];
+	assert.deepEqual(eligibleEvents(events, 20).map((e) => e.t), ["2026-11-28T11:00:00+02:00"]);
+});
+
+test("tally leaves failed reruns out of the denominator and counts them", () => {
+	const t = tally([
+		{ format: "explain", stored: [true, true], runs: [[true, false], null] },
+		{ format: "predict", stored: [true, true, false], runs: [null, null] },
+		{ format: "explain", stored: [true], runs: [[true], [true]] },
+	]);
+	assert.deepEqual(t, { compared: 4, differing: 1, failedRuns: 3, totalRuns: 6 });
 });

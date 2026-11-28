@@ -23,7 +23,7 @@ export interface RevealModel {
 export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 	const g = d.graded;
 	if (!g) return null;
-	if (g.points?.length) {
+	if (g.points?.length || g.modelAnswer || d.pose.iid) {
 		return {
 			rating: g.rating,
 			right: g.outcome === "solved" || g.outcome === "solved_with_hints",
@@ -31,7 +31,7 @@ export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 			...(g.next ? { next: g.next } : {}),
 			title: g.title,
 			rows: [],
-			points: g.points,
+			points: g.points ?? [],
 			...(g.modelAnswer ? { modelAnswer: g.modelAnswer } : {}),
 			answer: d.surrendered ? "No idea" : d.answer || undefined,
 			keyWhy: { key: g.key, why: g.why ?? "" },

@@ -64,6 +64,7 @@ function fakeLearn(next: { plain: string; excluding: string }, opts: { gradeFail
 	fs.writeFileSync(path.join(dir, "next-ex"), next.excluding);
 	fs.writeFileSync(path.join(dir, "items"), JSON.stringify(opts.items ?? [EXPLAIN, PREDICT, PICK, OPEN_OPTS]));
 	fs.rmSync(path.join(dir, "grade-fail"), { force: true });
+	fs.rmSync(path.join(dir, "grade-refuse"), { force: true });
 	if (opts.gradeFails) fs.writeFileSync(path.join(dir, "grade-fail"), "x");
 	fs.writeFileSync(
 		cmd,
@@ -73,7 +74,7 @@ case "$1" in
   next) case "$*" in *--exclude*) cat "${dir}/next-ex" ;; *) cat "${dir}/next-plain" ;; esac ;;
   concept-item) node -e 'const l=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(JSON.stringify(l.find((i)=>i.iid===process.argv[2])))' "${dir}/items" "$2" ;;
   concept) echo "{\\"id\\":\\"$2\\",\\"title\\":\\"Title $2\\",\\"key\\":\\"Rule for $2: shrink the smaller side because the smaller wall caps the area.\\",\\"lane\\":\\"l\\",\\"unit\\":\\"u\\",\\"why\\":\\"Because of the wall.\\",\\"traps\\":[\\"the taller wall moves\\"],\\"example\\":null,\\"his_words\\":\\"my own words\\"}" ;;
-  grade) if [ -f "${dir}/grade-fail" ]; then echo 'boom' >&2; exit 2; fi; echo '{"rating":3,"next":"2026-12-01","today":${TODAY}}' ;;
+  grade) if [ -f "${dir}/grade-refuse" ]; then echo "cannot grade $2: suspended (status retired)" >&2; exit 2; fi; if [ -f "${dir}/grade-fail" ]; then echo 'boom' >&2; exit 2; fi; echo '{"rating":3,"next":"2026-12-01","today":${TODAY}}' ;;
   today) echo '${TODAY}' ;;
   concept-flag) echo '{"ok": true, "voided": true}' ;;
   *) echo '{}' ;;
@@ -228,14 +229,27 @@ describe("/api/concepts", () => {
 		assert.match(line, /--miss=structural: min picks the smaller/);
 	});
 
-	it("predict exact wrong, reason right is solved_with_hints; the script decides the exact point", async () => {
-		hits = [true, true];
+	it("predict exact wrong by script and by model, reason right is solved_with_hints", async () => {
+		hits = [false, true];
 		const { id, first } = await start(PREDICT);
 		await answer(id, first.toolCallId, { answer: "It prints 7 because min picks the smaller" });
 		const line = gradeLine();
 		assert.match(line, /--outcome solved_with_hints/);
 		assert.match(line, /"point":"3","hit":false/);
-		assert.match(line, /--miss=execution: 3/);
+		assert.match(line, /--miss=structural: 3/);
+	});
+
+	it("predict: when the script says no, the model's point 0 decides; a script yes stays yes", async () => {
+		hits = [true, true];
+		const b = await start(PREDICT);
+		await answer(b.id, b.first.toolCallId, { answer: "It prints the minimum value" });
+		const line = argv().filter((l) => l.startsWith("grade a.one")).at(-1)!;
+		assert.match(line, /--outcome solved /);
+		assert.match(line, /"point":"3","hit":true/);
+		hits = [false, true];
+		const c = await start(PREDICT);
+		await answer(c.id, c.first.toolCallId, { answer: "3, because min picks the smaller" });
+		assert.match(argv().filter((l) => l.startsWith("grade a.one")).at(-1)!, /--outcome solved .*"point":"3","hit":true/);
 	});
 
 	it("predict exact wrong and reason wrong is wrong", async () => {
@@ -247,16 +261,23 @@ describe("/api/concepts", () => {
 		assert.match(gradeLine(), /--miss=cue: 3/);
 	});
 
-	it("predict with no reason point is script-graded only", async () => {
+	it("predict with one point is script-graded when the script says yes, the model decides when it says no", async () => {
 		const solo = item("a.one-5", { format: "predict", exact: "3", required: ["3"], give: ["the output"], code: "print(3)" });
 		const { id, first } = await start(solo);
 		await answer(id, first.toolCallId, { answer: "3" });
 		assert.equal(calls.grade, 0);
 		assert.match(gradeLine(), /--outcome solved .*--grader app:script/);
 		assert.ok(!/--miss/.test(gradeLine()));
+		hits = [false];
 		const w = await start(solo);
 		await answer(w.id, w.first.toolCallId, { answer: "4" });
-		assert.match(argv().filter((l) => l.startsWith("grade a.one")).at(-1)!, /--outcome wrong .*--miss=execution: 3/);
+		assert.equal(calls.grade, 1);
+		assert.match(argv().filter((l) => l.startsWith("grade a.one")).at(-1)!, /--outcome wrong .*--miss=structural: 3/);
+		hits = [true];
+		const m = await start(solo);
+		await answer(m.id, m.first.toolCallId, { answer: "the output is the minimum of the two" });
+		assert.equal(calls.grade, 2);
+		assert.match(argv().filter((l) => l.startsWith("grade a.one")).at(-1)!, /--outcome solved /);
 	});
 
 	it("explain grades by points and passes --points, --iid, --format and the audit fields", async () => {
@@ -334,6 +355,36 @@ describe("/api/concepts", () => {
 		engineFails.grade = true;
 		await answer(id, first.toolCallId);
 		assert.equal((await json({ chatId: id, action: "next" })).paused, true);
+	});
+
+	it("a refused grade (suspended or retired concept) ends the saved answer and the deck goes on", async () => {
+		const { id, first } = await start();
+		engineFails.grade = true;
+		await answer(id, first.toolCallId);
+		assert.equal(ungradedConceptsOf(msgs(id)).length, 1);
+		engineFails.grade = false;
+		fakeLearn({ plain: card("a.two"), excluding: DONE }, {});
+		fs.writeFileSync(path.join(dir, "grade-refuse"), "x");
+		const second = await json({ chatId: id, action: "next" });
+		assert.equal(second.pose?.id, "a.two");
+		assert.equal(ungradedConceptsOf(msgs(id)).length, 0);
+		const result = msgs(id).find((m) => (m as { toolCallId?: string }).toolCallId === first.toolCallId && (m as { role: string }).role === "toolResult") as unknown as { details: { ended?: boolean } };
+		assert.equal(result.details.ended, true);
+	});
+
+	it("sends the posed item's tier as the cue", async () => {
+		const varied = item("a.one-6", { tier: "varied" });
+		const { id, first } = await start(varied);
+		await answer(id, first.toolCallId);
+		assert.match(gradeLine(), /--cue varied /);
+	});
+
+	it("surrender shows every required point as missed with the model answer", async () => {
+		const { id, first } = await start();
+		await json({ chatId: id, action: "surrender", toolCallId: first.toolCallId, secs: 5 });
+		const g = lastOf<{ details: { graded: { points: { point: string; hit: boolean }[]; modelAnswer: string } } }>(id).details.graded;
+		assert.deepEqual(g.points.map((p) => [p.point, p.hit]), SECRETS.required.map((r) => [r, false]));
+		assert.equal(g.modelAnswer, SECRETS.answer);
 	});
 
 	it("surrender grades surrendered with no model call", async () => {

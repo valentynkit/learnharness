@@ -128,10 +128,20 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	};
 	const stepConf = (d: number) => setConfIdx((i) => Math.max(0, Math.min(CONFIDENCE_STOPS.length - 1, i + d)));
 
-	const state = useRef({ onEnd, pickOption, hasOptions: !!options });
-	state.current = { onEnd, pickOption, hasOptions: !!options };
+	const state = useRef({ onEnd, pickOption, hasOptions: !!options, askHint, showOptions, canHint: !!pose.hintAvailable, canOptions: !!pose.hasOptions });
+	state.current = { onEnd, pickOption, hasOptions: !!options, askHint, showOptions, canHint: !!pose.hintAvailable, canOptions: !!pose.hasOptions };
+	const optionsBox = useRef<HTMLDivElement | null>(null);
+	// Revealed options take the focus, so Enter cannot land on a surrender button.
+	useEffect(() => {
+		if (options) optionsBox.current?.querySelector<HTMLElement>("button")?.focus();
+	}, [options]);
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			if (e.altKey && e.code === "KeyH" && !e.metaKey && !e.ctrlKey) {
+				e.preventDefault();
+				if (state.current.canHint) void state.current.askHint();
+				return;
+			}
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
 			// Esc only leaves the answer box; q stops the deck.
 			if (e.key === "Escape") {
@@ -142,6 +152,9 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			if (e.key === "q") {
 				e.preventDefault();
 				state.current.onEnd();
+			} else if (e.key === "o" && state.current.canOptions && !state.current.hasOptions) {
+				e.preventDefault();
+				void state.current.showOptions();
 			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 				e.preventDefault();
 				stepConf(e.key === "ArrowLeft" ? -1 : 1);
@@ -163,9 +176,9 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			{pose.give && pose.give.length > 0 && (
 				<p data-testid="concept-give" className="font-ui text-lg text-muted-foreground">{GLOSSARY.give}: {pose.give.join(" · ")}</p>
 			)}
-			{hint && <p data-testid="concept-hint-text" className="font-prose text-sm italic text-muted-foreground">Hint: {hint}</p>}
+			{hint && <p data-testid="concept-hint-text" className="font-prose text-lg leading-snug text-muted-foreground">Hint: {hint}</p>}
 			{options ? (
-				<div className="flex flex-col gap-2" data-testid="concept-options">
+				<div ref={optionsBox} className="flex flex-col gap-2" data-testid="concept-options">
 					{options.map((o, i) => (
 						<button key={i} type="button" data-testid="concept-option" disabled={busy} onClick={() => pickOption(i)} className="flex items-baseline gap-2 rounded-lg border bg-background px-3 py-2 text-left font-prose text-lg leading-snug hover:bg-muted">
 							<span className={keyChip}>{i + 1}</span>
@@ -189,9 +202,6 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 						if (e.key === "Enter" && !e.shiftKey) {
 							e.preventDefault();
 							submit();
-						} else if (e.altKey && e.code === "KeyH") {
-							e.preventDefault();
-							if (pose.hintAvailable) void askHint();
 						} else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
 							e.preventDefault();
 							stepConf(e.key === "ArrowLeft" ? -1 : 1);
@@ -204,11 +214,11 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			<div className="flex items-center justify-between">
 				<span className="flex gap-4">
 					{pose.hasOptions && !options ? (
-						<button type="button" data-testid="concept-show-options" disabled={busy} onClick={() => void showOptions()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
-							No idea, show options
+						<button key="show-options" type="button" data-testid="concept-show-options" disabled={busy} onClick={() => void showOptions()} className="font-ui text-xs text-muted-foreground hover:text-foreground">
+							No idea, show options <span className={keyChip}>o</span>
 						</button>
 					) : (
-						<button type="button" data-testid="concept-no-idea" disabled={busy} onClick={() => void send({ action: "surrender", secs: secs() })} className="font-ui text-xs text-muted-foreground hover:text-foreground">
+						<button key="show-key" type="button" data-testid="concept-no-idea" disabled={busy} onClick={() => void send({ action: "surrender", secs: secs() })} className="font-ui text-xs text-muted-foreground hover:text-foreground">
 							No idea, show key
 						</button>
 					)}
@@ -236,7 +246,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	const [flagging, setFlagging] = useState(false);
 	const [voided, setVoided] = useState(!!details.voided);
 	const [noteOpen, setNoteOpen] = useState(false);
-	const hasNote = !!details.note && !!g && (g.outcome === "solved" || g.outcome === "solved_with_hints");
+	const hasNote = !!conceptReveal(details)?.note;
 	const [flagged, setFlagged] = useState(!!details.flagged);
 	const [error, setError] = useState("");
 	const retryable = !g && details.failures > 0 && details.failures < PAUSE_AFTER_FAILURES;

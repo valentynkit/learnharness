@@ -244,7 +244,10 @@ async function todayBlock(): Promise<TodayBlock | undefined> {
 
 // ─── Grading ─────────────────────────────────────────────────────────────────
 
-type GradeRun = { ok: true; graded: ConceptGraded; today?: TodayBlock } | { ok: false; error?: string };
+type GradeRun = { ok: true; graded: ConceptGraded; today?: TodayBlock } | { ok: false; error?: string; refused?: boolean };
+
+/** The CLI refuses a grade for good when the concept is suspended, retired or missing; retrying cannot help. */
+const REFUSED_GRADE = /^cannot grade /;
 
 /** Grades the stored answer and writes the review; any failure counts against the card. */
 async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun> {
@@ -263,17 +266,21 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	let latency = 0;
 	let grader = CONCEPT_GRADER;
 	let points: PointGrade[] = [];
+	/** What the reveal lists; a surrender sends no points to the CLI but still shows what was missed. */
+	let shownPoints: PointGrade[] | null = null;
 	if (d.surrendered) {
 		outcome = "surrendered";
 		grader = SURRENDER_GRADER;
+		shownPoints = item.required.map((point) => ({ point, hit: false, note: "" }));
 	} else {
 		// Options he asked to see turn an open item into a pick: right is solved with hints.
 		const shown = item.format !== "pick" && !!d.pose.options;
 		const scripted = shown || item.format === "pick" || item.format === "predict";
-		const exactOk = scripted ? scriptExact(shown ? { ...item, format: "pick" } : item, d.answer) : null;
+		let exactOk = scripted ? scriptExact(shown ? { ...item, format: "pick" } : item, d.answer) : null;
 		let trap: string | null = null;
 		let cls: string | null = null;
-		if (shown || item.format === "pick" || (item.format === "predict" && item.required.length <= 1)) {
+		const scriptOnly = shown || item.format === "pick" || (item.format === "predict" && item.required.length <= 1 && !!exactOk);
+		if (scriptOnly) {
 			points = item.required.map((point) => ({ point, hit: !!exactOk, note: "" }));
 			grader = SCRIPT_GRADER;
 			if (!exactOk) cls = item.format === "predict" ? "execution" : "discrimination";
@@ -286,8 +293,11 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 			trap = g.trap;
 			cls = g.missClass;
 			feedback = g.feedback;
-			// The script decides the exact value, the model only the reason.
-			if (item.format === "predict" && points[0]) points[0] = { ...points[0], hit: !!exactOk };
+			// The script's yes stands; when it says no, the model decides the exact value.
+			if (item.format === "predict" && points[0]) {
+				exactOk = !!exactOk || points[0].hit;
+				points[0] = { ...points[0], hit: exactOk };
+			}
 		}
 		outcome = shown ? (exactOk ? "solved_with_hints" : "wrong") : outcomeOf(item, points, trap, exactOk);
 		// A miss is recorded only when something was missed; a right pick after revealed options has none.
@@ -300,7 +310,7 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	}
 	const args = [
 		"grade", d.pose.id, "--json", "--outcome", outcome, "--hints", String(d.hints), "--conf", String(d.conf), "--secs", String(d.secs),
-		"--cue", d.pose.cue, "--mode", d.pose.mode, `--probe=${d.pose.probe}`, `--latency-ms=${latency}`,
+		"--cue", item.tier, "--mode", d.pose.mode, `--probe=${d.pose.probe}`, `--latency-ms=${latency}`,
 		"--grader", grader, "--iid", item.iid, "--format", item.format,
 	]; // fmt: skip
 	// `=` forms: his words may start with a dash.
@@ -309,7 +319,7 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	if (feedback) args.push(`--feedback=${feedback}`);
 	if (points.length) args.push("--points", JSON.stringify(points));
 	const r = await runLearn(args);
-	if (!r.ok) return fail(r.error);
+	if (!r.ok) return REFUSED_GRADE.test(r.error) ? { ok: false, error: r.error, refused: true } : fail(r.error);
 	const { rating, today, next } = r.json as { rating: number; today?: TodayBlock; next?: string };
 	const graded: ConceptGraded = {
 		outcome,
@@ -318,7 +328,7 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 		miss,
 		key: ctx.key,
 		title: ctx.title,
-		...(points.length ? { points } : {}),
+		...((shownPoints ?? points).length ? { points: shownPoints ?? points } : {}),
 		modelAnswer: item.answer,
 		why: ctx.why,
 		hisWords: ctx.hisWords,
@@ -374,7 +384,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 				continue;
 			}
 			const g = await gradeStored(chatId, u.toolCallId);
-			if (!g.ok) return failedResponse(g.error);
+			if (!g.ok && g.refused) patchResult(chatId, u.toolCallId, (cur) => ({ ...cur, ended: true }));
+			else if (!g.ok) return failedResponse(g.error);
 		}
 		return null;
 	};

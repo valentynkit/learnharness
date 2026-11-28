@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { gradeItem, type Item } from "../src/agent/concept-items.ts";
+import { GRADE_ITEM_PROMPT_VERSION, gradeItem, type Item } from "../src/agent/concept-items.ts";
 import { FLASH_JUDGE_MODEL } from "../src/agent/flash-judge.ts";
 import { piEngineForSpec } from "../src/agent/models.ts";
 
@@ -28,11 +28,11 @@ export interface ReviewEvent {
 
 export const FLIP_LIMIT_PCT = 10;
 
-/** Model-graded v2 reviews not voided, oldest first, at most n. */
+/** v2 reviews graded by the current prompt version, not voided, oldest first, at most n. */
 export function eligibleEvents(events: ReviewEvent[], n: number): ReviewEvent[] {
 	const voided = new Set(events.filter((e) => e.kind === "review-void").map((e) => `${e.concept}|${e.review_t}`));
 	return events
-		.filter((e) => e.kind === "review" && e.iid && Array.isArray(e.points) && e.points.length > 0 && typeof e.answer === "string" && e.grader?.startsWith("app:sonnet:") && !voided.has(`${e.concept}|${e.t}`))
+		.filter((e) => e.kind === "review" && e.iid && Array.isArray(e.points) && e.points.length > 0 && typeof e.answer === "string" && e.grader === `app:sonnet:${GRADE_ITEM_PROMPT_VERSION}` && !voided.has(`${e.concept}|${e.t}`))
 		.sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
 		.slice(0, n);
 }
@@ -47,6 +47,27 @@ export function differingPoints(format: string, stored: boolean[], run: boolean[
 		if (stored[i] !== run[i]) differing.push(i);
 	}
 	return { compared, differing };
+}
+
+/** Differences over the reruns that came back; a rerun with no grade (null) is counted apart and not in `compared`. */
+export function tally(items: { format: string; stored: boolean[]; runs: (boolean[] | null)[] }[]): { compared: number; differing: number; failedRuns: number; totalRuns: number } {
+	let compared = 0;
+	let differing = 0;
+	let failedRuns = 0;
+	let totalRuns = 0;
+	for (const it of items) {
+		for (const run of it.runs) {
+			totalRuns++;
+			if (!run) {
+				failedRuns++;
+				continue;
+			}
+			const d = differingPoints(it.format, it.stored, run);
+			compared += d.compared;
+			differing += d.differing.length;
+		}
+	}
+	return { compared, differing, failedRuns, totalRuns };
 }
 
 export function verdict(compared: number, differing: number): string {
@@ -85,34 +106,25 @@ async function main(): Promise<number> {
 	}
 	const learn = async <T>(a: string[]): Promise<T> => JSON.parse((await run(cmd, a, { env: { ...process.env, LEARN_ROOT: root } })).stdout) as T;
 	const engine = piEngineForSpec(FLASH_JUDGE_MODEL);
-	let compared = 0;
-	let differing = 0;
+	const done: Parameters<typeof tally>[0] = [];
 	for (const e of events) {
 		const item = await learn<Item>(["concept-item", e.iid!, "--json"]);
 		const c = await learn<{ key: string; traps?: unknown }>(["concept", e.concept, "--json"]);
 		const traps = Array.isArray(c.traps) ? c.traps.filter((t): t is string => typeof t === "string") : [];
 		const stored = e.points!.map((p) => p.hit);
-		const hits: boolean[][] = [];
-		const diffs = new Set<number>();
-		let cmp = 0;
+		const runs: (boolean[] | null)[] = [];
 		for (let r = 0; r < 2; r++) {
 			const g = await gradeItem(engine, { item, key: c.key, traps, answer: e.answer! });
-			if (!g) {
-				hits.push([]);
-				continue;
-			}
-			const h = g.points.map((p) => p.hit);
-			hits.push(h);
-			const d = differingPoints(item.format, stored, h);
-			cmp += d.compared;
-			differing += d.differing.length;
-			for (const i of d.differing) diffs.add(i);
+			runs.push(g ? g.points.map((p) => p.hit) : null);
 		}
-		compared += cmp;
-		const fmt = (h: boolean[]) => (h.length ? h.map((x) => (x ? "1" : "0")).join("") : "none");
-		console.log(`${e.iid}\tstored ${fmt(stored)}\trun1 ${fmt(hits[0]!)}\trun2 ${fmt(hits[1]!)}\tdiffering ${[...diffs].join(",") || "-"}`);
+		done.push({ format: item.format, stored, runs });
+		const fmt = (h: boolean[] | null) => (h ? h.map((x) => (x ? "1" : "0")).join("") : "failed");
+		const diffs = new Set(runs.flatMap((h) => (h ? differingPoints(item.format, stored, h).differing : [])));
+		console.log(`${e.iid}\tstored ${fmt(stored)}\trun1 ${fmt(runs[0]!)}\trun2 ${fmt(runs[1]!)}\tdiffering ${[...diffs].join(",") || "-"}`);
 	}
+	const { compared, differing, failedRuns, totalRuns } = tally(done);
 	const pct = compared ? (differing / compared) * 100 : 0;
+	console.log(`reruns failed ${failedRuns} of ${totalRuns} (excluded from the points below)`);
 	console.log(`points compared ${compared}, differing ${differing} (${pct.toFixed(1)}%)`);
 	console.log(verdict(compared, differing));
 	return 0;
