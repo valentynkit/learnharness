@@ -269,10 +269,9 @@ describe("render smoke tests", () => {
 	it("AnsweredCard grades quiz answers (✓/✗ + explanation)", () => {
 		const answer = buildAnswer(quizQD(), { values: ["Venus"] });
 		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
-		assert.match(html, /incorrect/);
-		// Tucked for ALL questions (owner, 2026-10-07): the explanation sits
-		// behind the Why toggle — never center stage.
-		assert.ok(html.includes("tucked-explanation"), "the Why toggle mounts");
+		// The verdict row (spec 2026-11-28 coherent UX §5.1): the glossary word in the miss tone.
+		assert.match(html, /data-tone="miss"[^>]*>Missed</);
+		assert.ok(html.includes("tucked-explanation"), "the Why fold mounts");
 		// A miss opens its Why (spec 2026-11-28 coherent UX §7a, replacing the 2026-10-07 tuck).
 		assert.ok(html.includes("innermost"), "a miss shows its explanation");
 		// Glyph-shaped SVG marks (owner preference) — pinned via data-mark.
@@ -552,10 +551,11 @@ describe("AnsweredCard: the explain variant", () => {
 	it("reveals the single committed answer (reasoning inside it) with NO verdict chips", () => {
 		const html = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(explainQD(), { text: "Something about relativity?" })} />);
 		assert.match(html, /Explain/, "labeled as the explain kind");
-		assert.match(html, /The answer:/);
+		assert.match(html, />Key</, "the glossary name for the right answer (spec 2026-11-28 coherent UX §4.3)");
 		assert.match(html, /luminiferous aether/);
 		assert.match(html, /fringe shift/);
-		assert.ok(!html.includes("Why:"), "no separate explanation field — one committed answer (owner 2026-09-27)");
+		assert.ok(!html.includes("tucked-explanation"), "no separate explanation field — one committed answer (owner 2026-09-27)");
+		assert.ok(!html.includes("result-header"), "no verdict row on explain cards (spec 2026-11-28 coherent UX §7a.4)");
 		assert.ok(!html.includes("incorrect") && !html.includes("correct</"), "no client grading");
 		assert.ok(!html.includes('data-mark="x"') && !html.includes('data-mark="check"'));
 	});
@@ -677,15 +677,15 @@ describe("predict vs check rendering", () => {
 		assert.ok(html.includes("Prediction"), "the eyebrow distinguishes the card");
 		// A prediction is a guess, never marked wrong (spec 2026-11-28 coherent UX §5.1).
 		assert.ok(html.includes("Your guess") && !/incorrect/i.test(html), "a neutral verdict");
-		assert.ok(!html.includes("Why:"), "the explanation is not center stage");
+		assert.ok(!html.includes("innermost"), "the explanation is not center stage");
 		assert.ok(html.includes("tucked-explanation"), "it sits behind the toggle");
 	});
 
 	it("a missed check shows its Why; a right one tucks it (spec 2026-11-28 coherent UX §7a)", () => {
 		const missed = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(quizQD(), { values: ["Venus"] })} />);
-		assert.ok(missed.includes("tucked-explanation") && missed.includes("Why:"), "a miss opens it");
+		assert.ok(missed.includes("tucked-explanation") && missed.includes("innermost"), "a miss opens it");
 		const right = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(quizQD(), { values: ["Mercury"] })} />);
-		assert.ok(right.includes("tucked-explanation") && !right.includes("Why:"), "a right answer keeps it behind the toggle");
+		assert.ok(right.includes("tucked-explanation") && !right.includes("innermost"), "a right answer keeps it behind the toggle");
 	});
 
 	it("the reading-thinking channel is LIFTED above the card as its own user-side block", () => {

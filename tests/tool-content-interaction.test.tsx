@@ -45,13 +45,15 @@ test("actual select → submit → saved result → historical Why uses source d
 		assert.equal(persisted.details.explanation, explanation);
 		const saved = structuredClone(persisted.details);
 		await act(async () => root.render(<AnsweredCard answer={persisted.details} input={input} />));
-		const why = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Why")!;
+		const why = host.querySelector<HTMLButtonElement>('[data-testid="why-fold-trigger"]')!;
 		await act(async () => why.click());
 		assert.equal(host.querySelectorAll("mtr").length, 4, "question and revealed explanation retain their rows");
 		const paragraphs = host.querySelectorAll('[data-testid="tucked-explanation"] p');
 		assert.equal(paragraphs.length, 2, "recovered paragraphs remain distinct in Why");
-		assert.ok(paragraphs[0]!.parentElement!.classList.contains("[&>p:first-child]:inline"));
+		// No inline label beside the first paragraph any more (spec 2026-11-28 coherent UX §4.4: the
+		// label is the Fold trigger); the invariant left is that no paragraph is flattened.
 		assert.ok(!paragraphs[0]!.parentElement!.classList.contains("[&_p]:inline"));
+		assert.ok(!paragraphs[0]!.parentElement!.classList.contains("inline"));
 		const annotations = [...host.querySelectorAll('annotation[encoding="application/x-tex"]')].map(n => n.textContent);
 		assert.equal(annotations.filter(t => t === String.raw`\nabla f`).length, 3);
 		assert.deepEqual(persisted.details, saved);
@@ -70,8 +72,9 @@ test("committed-answer reveals keep the first paragraph inline without flattenin
 		await act(async () => root.render(<AnsweredCard answer={answer} input={input} />));
 		const paragraphs = host.querySelectorAll("p");
 		assert.equal(paragraphs.length, 3, "question plus two committed-answer paragraphs");
-		assert.ok(paragraphs[1]!.parentElement!.classList.contains("[&>p:first-child]:inline"));
+		// The Key label sits above the reveal (spec 2026-11-28 coherent UX §4.3); paragraphs stay blocks.
 		assert.ok(!paragraphs[1]!.parentElement!.classList.contains("[&_p]:inline"));
+		assert.ok(!paragraphs[1]!.parentElement!.classList.contains("inline"));
 		assert.equal(host.querySelectorAll(".katex-error").length, 0);
 		assert.deepEqual(answer, before);
 	} finally { await act(async () => root.unmount()); host.remove(); }
