@@ -7,13 +7,16 @@ import { Button } from "@/components/ui/button";
 import { joinDictation, useDictationTarget } from "@/components/dictation";
 import { useEnterSubmits } from "@/components/enter-submits";
 import { PathInput } from "@/components/path-input";
+import { FooterKeys } from "@/components/kit";
+import { ROLE } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
+import { GLOSSARY } from "@/src/core";
 
 /**
  * The practice dock (practice sessions, owner design 2026-10-04): an
  * ACTIVE problem replaces the chat composer — the persistent bottom blob
  * morphs into the problem. The agent's statement above; the learner's
- * half below — "Your thinking", a labeled field with ONE Send button
+ * half below — "Your answer", a labeled field with ONE Send button
  * (owner round 2, 2026-10-05): Enter sends, Shift+Enter makes a newline.
  * There are no lanes — whether a submission claims an answer is apparent
  * from the thinking itself; the agent reads it. One problem may carry
@@ -107,8 +110,8 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 			    markdown + LaTeX rendered, capped by the measured column
 			    (--dock-max-h; the old fixed 40vh cut long problems short). */}
 			<div data-dock-scroll-area="" className="max-h-[var(--dock-max-h,40vh)] overflow-y-auto px-4 pt-3 pb-2">
-				<div className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Problem</div>
-				<div className="lh-prose text-[15px]">
+				<div className={`mb-1 ${ROLE.eyebrow}`}>Problem</div>
+				<div data-testid="practice-statement" className={ROLE.reading}>
 					<ToolContentResponse>{input.statement}</ToolContentResponse>
 				</div>
 			</div>
@@ -119,9 +122,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 				data-testid="practice-thinking-field"
 				className="m-1.5 rounded-[10px] border border-border/70 bg-background/60 transition-colors focus-within:border-primary/50"
 			>
-				<div className="px-2.5 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-					YOUR THINKING
-				</div>
+				<div className={`px-2.5 pt-2 ${ROLE.label}`}>{GLOSSARY.yourAnswer}</div>
 				<PathInput
 					value={thinking}
 					onValueChange={(value) => {
@@ -154,9 +155,13 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 				    one p-1 row. Corner radii concentric: shell 16 − m-1.5 (6) =
 				    field 10 − p-1 (4) = button 6. */}
 				<div className="flex items-center justify-between gap-2 p-1">
-					<span aria-hidden className="pl-1.5 text-xs text-muted-foreground">
-						{compactionRunning ? "compacting session…" : "↵ submits · ⇧↵ newline"}
-					</span>
+					<div aria-hidden className="pl-1.5">
+						{compactionRunning ? (
+							<span className={ROLE.chrome}>compacting session…</span>
+						) : (
+							<FooterKeys keys={[{ k: "↵", label: "submit" }, { k: "⇧↵", label: "newline" }]} />
+						)}
+					</div>
 					<Button
 						type="button"
 						data-testid="practice-send"
@@ -164,7 +169,7 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 						onClick={() => submit()}
 						className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
 					>
-						Submit thinking
+						Submit answer
 					</Button>
 				</div>
 			</div>

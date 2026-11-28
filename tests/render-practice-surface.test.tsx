@@ -18,7 +18,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it } from "node:test";
 
 import { PracticeDock } from "../components/practice-dock.tsx";
-import { ConcludeCard, ProblemCard, ThinkingCard } from "../components/practice-cards.tsx";
+import { ConcludeCard, DetailsFold, ProblemCard, ThinkingCard } from "../components/practice-cards.tsx";
 import { GraphContextCard } from "../components/graph-context-card.tsx";
 import { newGraphContextMessage } from "../src/core/native-messages.ts";
 import { projectView } from "../src/core/view.ts";
@@ -55,7 +55,11 @@ describe("PracticeDock", () => {
 		assert.match(html, /Problem/);
 		// The measured column cap (the old fixed 40vh is only the fallback).
 		assert.match(html, /--dock-max-h/);
-		assert.match(html, /YOUR THINKING/);
+		// A practice submission is his answer (spec 2026-11-28 coherent UX §5.3, phase 2 ruling 2).
+		assert.match(html, /Your answer/);
+		assert.match(html, /Submit answer/);
+		assert.match(html, /data-testid="footer-keys"/);
+		assert.doesNotMatch(html, /YOUR THINKING|Submit thinking|text-\[15px\]/);
 		assert.match(html, /data-testid="practice-send"/);
 		assert.ok(!html.includes("practice-nudge") && !html.includes("practice-commit"), "the two-lane buttons are gone");
 		// The buttons carry their lane in the disabled gate; both start
@@ -112,12 +116,15 @@ describe("the practice transcript cards", () => {
 			/>,
 		);
 		assert.match(html, /data-testid="conclude-card"/);
-		assert.match(html, /Solved with hints/);
+		// The outcome as a verdict word (spec 2026-11-28 coherent UX §5.2-5.3, phase 2 ruling 4).
+		assert.match(html, /data-tone="help"[^>]*>Partly</);
+		assert.match(html, /On your answer/, "the agent's verdict is the On your answer row");
+		assert.ok(html.indexOf("On your answer") < html.indexOf("The pairing came after R2."));
+		assert.doesNotMatch(html, /green-500|red-500|amber-500|text-\[15px\]|text-foreground\/50/);
 		assert.match(html, /Pair them; each pair is even\./, "the committed solution, verbatim");
 		assert.match(html, /Concluded/); // the plain eyebrow (owner round 3)
-		assert.match(html, /Solved/); // the outcome rides the quiz chip
 		assert.match(html, /Model solution/); // the labeled hero after the divider
-		assert.ok(html.indexOf("Solved") < html.indexOf("Model solution"), "chip at the top");
+		assert.ok(html.indexOf("Partly") < html.indexOf("Model solution"), "chip at the top");
 		assert.match(html, /The pairing came after R2\./);
 		// VERDICT FIRST (owner round 3): verdict under the heading row, then
 		// the divider, then the labeled model solution.
@@ -137,35 +144,40 @@ describe("the practice transcript cards", () => {
 		assert.match(html, /Pair them; each pair is even\./);
 	});
 
-	it("ConcludeCard: THE METADATA POPOVER (owner round 17 refinement) — quiet trigger at the bottom, box hidden until clicked", () => {
-		const html = renderToStaticMarkup(
-			<ConcludeCard
-				part={part({
-					type: "tool-conclude",
-					input: { outcome: "solvedWithHints", verdict: "v", rung: "R2", missClass: "cue", retest: true },
-					problemInput: { mode: "discrimination", target: ["n_abc"] },
-					reveal: "The solution.",
-				})}
-			/>,
-		);
-		assert.ok(html.includes('data-testid="metadata-toggle"'), "the trigger row");
-		assert.match(html, /Metadata/, "the label (CSS renders it mono-caps)");
-		assert.ok(!html.includes('data-testid="metadata-box"'), "the info box is CLOSED until clicked — no rows in the markup");
-		assert.ok(!html.includes("border-t \"/>"), "no separate divider — the trigger just sits at the bottom");
-		// The open face (info-box rows at the model solution's 15px) is a
-		// client useState fold — static render cannot click; the rows' data
-		// shape is pinned by the view-join test in practice-record.
+	it("ConcludeCard: outcomes map to verdict words; an unknown one shows no verdict", () => {
+		const of = (outcome: string) => renderToStaticMarkup(<ConcludeCard part={part({ type: "tool-conclude", input: { outcome, verdict: "v" }, reveal: "s" })} />);
+		assert.match(of("solved"), /data-tone="good"[^>]*>Right</);
+		assert.match(of("movedOn"), /data-tone="miss"[^>]*>Missed</);
+		assert.match(of("surrendered"), /data-tone="miss"[^>]*>Missed</);
+		assert.doesNotMatch(of("weird"), /result-header/);
+		assert.doesNotMatch(renderToStaticMarkup(<ConcludeCard part={part({ type: "tool-conclude", input: { verdict: "v" }, reveal: "s" })} />), /result-header/);
 	});
 
-	it("ConcludeCard: no metadata trigger when the calls filled nothing beyond the visible card", () => {
+	it("ConcludeCard: Details is a closed fold with the call's fields (spec 2026-11-28 coherent UX §5.3)", () => {
+		const concludeInput = { outcome: "solvedWithHints", verdict: "v", rung: "R2", missClass: "cue", retest: true };
+		const problemInput = { mode: "discrimination", target: ["n_abc"] };
+		const html = renderToStaticMarkup(
+			<ConcludeCard part={part({ type: "tool-conclude", input: concludeInput, problemInput, reveal: "The solution." })} />,
+		);
+		assert.ok(html.includes('data-testid="details"'), "the Details fold");
+		assert.match(html, /▸ Details/);
+		assert.doesNotMatch(html, /Miss class/, "closed: no rows in the markup");
+		assert.doesNotMatch(html, /metadata-/, "the popover is gone");
+		const open = renderToStaticMarkup(<DetailsFold concludeInput={concludeInput} problemInput={problemInput} defaultOpen />);
+		for (const row of ["Mode", "discrimination", "Targets", "n_abc", "Outcome", "solvedWithHints", "Hint rung", "R2", "Miss class", "cue", "Retest", "yes"]) {
+			assert.match(open, new RegExp(row));
+		}
+	});
+
+	it("ConcludeCard: no Details when the calls filled nothing beyond the visible card", () => {
 		const html = renderToStaticMarkup(
 			<ConcludeCard part={part({ type: "tool-conclude", input: { outcome: "dismissed" } })} />,
 		);
-		assert.ok(!html.includes("metadata-"), "the dismissal line carries no trigger");
+		assert.ok(!html.includes('data-testid="details"'), "the dismissal line carries no trigger");
 		const legacy = renderToStaticMarkup(
 			<ConcludeCard part={part({ type: "tool-conclude", input: { outcome: "solved" }, reveal: "s" })} />,
 		);
-		assert.ok(!legacy.includes("metadata-"), "empty problemInput + bare outcome: nothing to reveal");
+		assert.ok(!legacy.includes('data-testid="details"'), "empty problemInput + bare outcome: nothing to reveal");
 	});
 
 	it("ConcludeCard: the dismissal synthesis is one muted line — no reveal card", () => {
