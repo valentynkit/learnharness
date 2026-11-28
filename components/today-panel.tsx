@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { MODE, REWRITE_LINE, type DeckBlock, type QuizBlock, type TodayBlock, type WeekBlock } from "@/src/core";
+import { MODE, REWRITE_LINE, fmtMinutes, plural, type DeckBlock, type QuizBlock, type TodayBlock, type WeekBlock } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { outcomes, PracticeDots, practiceSentence, ResultBar, ResultLegend, type Outcome } from "@/components/result-bar";
 
@@ -121,7 +121,7 @@ export function TodayPanel({
 	let action: React.ReactNode = null;
 	if (allEmpty) title = <>Daily review <span className="font-normal text-muted-foreground">· nothing due today</span></>;
 	else if (anyInPlan) {
-		right = `~${minutes} min left`;
+		right = `${fmtMinutes(minutes)} left`;
 		action = (
 			<button type="button" data-testid="start-review" disabled={busy} onClick={onStart} className={button}>
 				{collapsed ? `Start review · ${decks.map((d) => `${d.done} of ${d.plan}`).join(" · ")}` : "Start review"}
@@ -197,6 +197,6 @@ export function TodayPanel({
 
 /** "3 items · 1 right · 1 confident error" (spec 2026-11-28 coherent UX §5.2). */
 export function quizSentence(q: QuizBlock): string {
-	const errors = q.confident_errors ? ` · ${q.confident_errors} confident error${q.confident_errors === 1 ? "" : "s"}` : "";
-	return `${q.items} item${q.items === 1 ? "" : "s"} · ${q.right} right${errors}`;
+	const errors = q.confident_errors ? ` · ${plural(q.confident_errors, "confident error")}` : "";
+	return `${plural(q.items, "item")} · ${q.right} right${errors}`;
 }

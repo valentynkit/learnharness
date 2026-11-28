@@ -1,5 +1,6 @@
 /** What a Review rating means to him (learning spec 2026-11-28 review reveal). Pure. */
 
+import { CONFIDENT_ERROR_AT, sureText } from "./glossary.ts";
 export type RatingTone = "again" | "hard" | "good" | "easy";
 
 export const RATING_META: Record<1 | 2 | 3 | 4, { word: string; meaning: string; tone: RatingTone }> = {
@@ -32,7 +33,7 @@ export function backIn(next: string | undefined, now: Date): string | null {
 
 /** Said only when his confidence was off: a confident error, or a right answer he doubted. */
 export function calibration(right: boolean, conf: number): { text: string; tone: "again" | "none" } | null {
-	if (!right && conf >= 80) return { text: `confident error · you were ${conf}% sure`, tone: "again" };
+	if (!right && conf >= CONFIDENT_ERROR_AT) return { text: `confident error · ${sureText(conf)}`, tone: "again" };
 	if (right && conf <= 50) return { text: `you were only ${conf}% sure`, tone: "none" };
 	return null;
 }

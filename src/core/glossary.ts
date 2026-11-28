@@ -42,6 +42,14 @@ export const VERDICT: Record<"right" | "partly" | "missed" | "dontKnow" | "guess
 
 export const MODE = { learn: "Learn", practice: "Practice", quiz: "Quiz", review: "Review", problemCards: "Problem cards", conceptCards: "Concept cards" } as const;
 
+/** A practice conclude outcome as a verdict (spec 2026-11-28 coherent UX §5.2): moving on is a miss too. */
+export const OUTCOME_VERDICT: Record<string, "right" | "partly" | "missed"> = {
+	solved: "right",
+	solvedWithHints: "partly",
+	movedOn: "missed",
+	surrendered: "missed",
+};
+
 /** A wrong answer at or above this confidence is a confident error, in every mode. */
 export const CONFIDENT_ERROR_AT = 80;
 

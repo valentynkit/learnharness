@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { activeProblemOf, firstDeckOf, flashDeckOpen, handoffOf, lastDeckOf, pendingFlashOf, pendingQuestionOf, revealedFlashOf, ungradedConceptsOf } from "@/src/core";
+import { CONFIDENT_ERROR_AT, activeProblemOf, firstDeckOf, flashDeckOpen, handoffOf, lastDeckOf, pendingFlashOf, pendingQuestionOf, revealedFlashOf, ungradedConceptsOf } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { conceptCall, useConcepts } from "@/components/use-concepts";
 import type { ChatInput, TodayBlock } from "@/src/core";
@@ -120,7 +120,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	const sendRef = useRef(send);
 	sendRef.current = send;
 	const revealedId = revealed?.toolCallId;
-	const miss = revealed?.details.answer && !revealed.details.answer.correct && revealed.details.conf === 100;
+	const miss = revealed?.details.answer && !revealed.details.answer.correct && revealed.details.conf >= CONFIDENT_ERROR_AT;
 	useEffect(() => {
 		if (!revealedId || !miss || !seenPending.current.has(revealedId) || probed.current.has(revealedId)) return;
 		if (inflight.current) return; // release re-runs this effect

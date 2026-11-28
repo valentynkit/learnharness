@@ -7,6 +7,7 @@
  */
 
 import type { AssistantMessage, JsonObject, JsonValue, ToolResultMessage } from "@earendil-works/pi-ai";
+import { CONFIDENT_ERROR_AT } from "./glossary.ts";
 import { CONCEPT_MODEL_STAMP, CONCEPT_TOOL, newMessageId, type LhMessage } from "./native-messages.ts";
 
 export { CONCEPT_MODEL_STAMP, CONCEPT_TOOL };
@@ -84,7 +85,6 @@ export interface ConceptResultDetails {
 
 export const RATING_NAMES: Record<number, string> = { 1: "Again", 2: "Hard", 3: "Good", 4: "Easy" };
 /** A wrong answer at or above this confidence is called a confident error (design §4). */
-export const CONFIDENT_ERROR = 80;
 /** Grade failures in a row that pause the deck. */
 export const PAUSE_AFTER_FAILURES = 2;
 export const PAUSED_LINE = "Concepts paused · grader unavailable";
@@ -92,7 +92,7 @@ export const PAUSED_LINE = "Concepts paused · grader unavailable";
 export const REWRITE_LINE = "Concepts paused · rewrite in progress";
 
 export function isConfidentError(d: Pick<ConceptResultDetails, "conf" | "graded">): boolean {
-	return !!d.graded && (d.graded.outcome === "wrong" || d.graded.outcome === "surrendered") && d.conf >= CONFIDENT_ERROR;
+	return !!d.graded && (d.graded.outcome === "wrong" || d.graded.outcome === "surrendered") && d.conf >= CONFIDENT_ERROR_AT;
 }
 
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };

@@ -119,6 +119,19 @@ test("no probe for a card already revealed on mount, a hit, or lower confidence"
 	} finally { await mounted.done(); await hit.done(); await low.done(); }
 });
 
+test("the probe fires at the confident-error line, 80, not only at 100 (phase 6 plan Task 2)", async () => {
+	const at = harness({ messages: [pose] });
+	await at.render([pose]);
+	const below = harness({ messages: [pose] });
+	await below.render([pose]);
+	try {
+		await at.render([pose, result({ conf: 80 })]);
+		await below.render([pose, result({ conf: 79 })]);
+		assert.equal(at.sent.length, 1);
+		assert.deepEqual(below.sent, []);
+	} finally { await at.done(); await below.done(); }
+});
+
 test("ask sends the context for the revealed card, and is a no-op while busy", async () => {
 	const h = harness({ messages: [pose, result({ conf: 50 })] });
 	await h.render([pose, result({ conf: 50 })]);

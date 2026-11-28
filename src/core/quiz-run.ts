@@ -2,7 +2,8 @@
  *  run's progress and its end line. A run starts at a call whose `run.item` is 1 and holds the
  *  later calls carrying `run` (phase 3 ruling 1). Pure. */
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
-import { CONFIDENT_ERROR_AT, MODE } from "./glossary.ts";
+import { CONFIDENT_ERROR_AT, MODE, OUTCOME_VERDICT } from "./glossary.ts";
+import { minutesOf, plural } from "./format.ts";
 import { PRACTICE_CONCLUDE_TOOL, PRACTICE_PROBLEM_TOOL, type LhMessage } from "./native-messages.ts";
 import { parseRun } from "./question-core.ts";
 
@@ -24,7 +25,6 @@ export interface QuizItem {
 
 const ITEM_TOOLS = new Set(["probe", PRACTICE_PROBLEM_TOOL]);
 
-const OUTCOME: Record<string, QuizVerdict> = { solved: "right", solvedWithHints: "partly", movedOn: "missed", surrendered: "missed" };
 
 interface Posed {
 	callId: string;
@@ -96,7 +96,7 @@ function quizAttempts(messages: readonly LhMessage[], chatId: string): QuizItem[
 				const p = problem;
 				problem = null;
 				const args = (b.arguments ?? {}) as { outcome?: unknown; missClass?: unknown };
-				const verdict = typeof args.outcome === "string" && Object.hasOwn(OUTCOME, args.outcome) ? OUTCOME[args.outcome]! : null;
+				const verdict = typeof args.outcome === "string" && Object.hasOwn(OUTCOME_VERDICT, args.outcome) ? OUTCOME_VERDICT[args.outcome]! : null;
 				if (!p || !verdict) continue;
 				const missClass = typeof args.missClass === "string" ? args.missClass : null;
 				items.push({ ...base, ...p, key: `${chatId}:${p.runId}:${p.item}`, verdict, written: true, missClass, callId: b.id });
@@ -146,8 +146,8 @@ export function quizEnd(items: QuizItem[], runId: string, attempts: QuizItem[] =
 	const errors = run.filter(isConfidentError).length;
 	const start = Math.min(...tried.map((i) => i.posedAt));
 	const end = Math.max(...tried.map((i) => i.gradedAt));
-	const min = Math.max(1, Math.round((end - start) / 60_000));
-	const parts = [`${right} of ${last.of} right`, errors ? `${errors} confident error${errors === 1 ? "" : "s"}` : "", `${min} min`];
+	const min = minutesOf(Math.floor((end - start) / 1000));
+	const parts = [`${right} of ${last.of} right`, errors ? plural(errors, "confident error") : "", `${min} min`];
 	return { lines: [parts.filter(Boolean).join(" · ")], callId: tried.at(-1)!.callId };
 }
 

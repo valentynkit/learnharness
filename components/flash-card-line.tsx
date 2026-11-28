@@ -1,7 +1,7 @@
 import { ReviewNote } from "@/components/review-note";
 import { EndMarker } from "@/components/kit";
 import { resultColor } from "@/lib/type-roles";
-import { MODE, ratingMeta, ratingTone, reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
+import { MODE, plural, ratingMeta, ratingTone, reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
 
 /** The tick and the rating word in its tone; colour never alone (spec 2026-11-28 coherent UX §5.4). */
 function Verdict({ rating, right }: { rating: number; right: boolean }) {
@@ -43,7 +43,7 @@ export function FlashCardLine({ output }: { output: unknown }) {
 export function FlashEndLine({ data }: { data: { items: number; minutes: number; review?: ReviewSummary; notice?: string } }) {
 	const lines = data.review
 		? reviewEndLines(data.review).map((l, i) => (i === 0 ? l.replace(/^Review done · /, "") : l))
-		: [`${data.items} ${data.items === 1 ? "item" : "items"}, ${data.minutes} min`];
+		: [`${plural(data.items, "item")}, ${data.minutes} min`];
 	return (
 		<div data-testid="flash-end-line">
 			{data.notice && <div className="mt-4 text-center font-ui text-xs text-muted-foreground">{data.notice}</div>}

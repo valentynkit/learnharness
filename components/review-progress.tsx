@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/kit";
 import { cn } from "@/lib/utils";
-import { MODE, handoffOf, REWRITE_LINE, switchOf, type DeckBlock, type TodayBlock } from "@/src/core";
+import { MODE, fmtMinutes, handoffOf, REWRITE_LINE, switchOf, type DeckBlock, type TodayBlock } from "@/src/core";
 
 /** The Concepts deck in the Review dock; false turns it off (the slot then reads "Concept cards · off"). */
 export const CONCEPTS_ENABLED = true;
@@ -104,7 +104,7 @@ export function ReviewProgress({
 	}
 	const title = `${cur.recalled} from memory · ${cur.helped} with help · ${cur.missed} missed`;
 	const sw = switchOf(today, deck, conceptsEnabled);
-	const tail = cur.state === "plan_done" ? `Today's set done · k more${sw ? ` · d ${sw.name}` : ""}` : `~${cur.minutes_left} min left`;
+	const tail = cur.state === "plan_done" ? `Today's set done · k more${sw ? ` · d ${sw.name}` : ""}` : `${fmtMinutes(cur.minutes_left)} left`;
 	if (isCompact) {
 		const initial = (d: DeckName) => (d === "problems" ? "P" : "C");
 		const o = today[other];
@@ -112,7 +112,7 @@ export function ReviewProgress({
 		const first = `${initial(deck)} ${cur.done}/${cur.plan}`;
 		return (
 			<div ref={ref} data-testid="review-progress" title={title} className={cn(line, "px-4 pt-3")}>
-				{deck === "problems" ? `${first} · ${mid}` : `${mid} · ${first}`} · {cur.state === "plan_done" ? "set done" : `~${cur.minutes_left} min`}
+				{deck === "problems" ? `${first} · ${mid}` : `${mid} · ${first}`} · {cur.state === "plan_done" ? "set done" : fmtMinutes(cur.minutes_left)}
 			</div>
 		);
 	}
@@ -147,7 +147,7 @@ export function ReviewHandoff({ today, conceptsEnabled = CONCEPTS_ENABLED }: { t
 				<span>
 					{h.concepts ? (
 						<>
-							<span className="text-foreground">{MODE.conceptCards} next</span> {h.concepts.cards} in today's set · ~{h.concepts.minutes} min
+							<span className="text-foreground">{MODE.conceptCards} next</span> {h.concepts.cards} in today's set · {fmtMinutes(h.concepts.minutes)}
 						</>
 					) : today.concepts.state === "paused" ? (
 						REWRITE_LINE

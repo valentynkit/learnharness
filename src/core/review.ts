@@ -1,11 +1,8 @@
 /** Review pure helpers (design 2026-11-27 §6): hand-off and end lines from the CLI's `today` block. Pure: no IO. */
 
 import type { DeckBlock, Remember, TodayBlock } from "./contracts/review.ts";
+import { minutesOf } from "./format.ts";
 
-/** Minutes for a duration in seconds: whole minutes up, at least 1. */
-export function minutesOf(secs: number): number {
-	return Math.max(1, Math.ceil(secs / 60));
-}
 
 export interface Handoff {
 	/** Problems cards the plan was reached with, and the time they took. */

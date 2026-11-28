@@ -3,7 +3,7 @@
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { Fold, ResultHeader } from "@/components/kit";
 import { ROLE } from "@/lib/type-roles";
-import { GLOSSARY, VERDICT, parseRun, quizEyebrow, type ArtifactPartProps } from "@/src/core";
+import { GLOSSARY, OUTCOME_VERDICT, VERDICT, parseRun, quizEyebrow, type ArtifactPartProps } from "@/src/core";
 
 /**
  * The practice transcript cards (practice sessions, owner design
@@ -69,13 +69,6 @@ export function ProblemCard({ part }: ArtifactPartProps) {
 	);
 }
 
-/** A conclude outcome as a verdict (spec 2026-11-28 coherent UX §5.2): moving on is a miss too. */
-const OUTCOME_VERDICT: Record<string, keyof typeof VERDICT> = {
-	solved: "right",
-	solvedWithHints: "partly",
-	movedOn: "missed",
-	surrendered: "missed",
-};
 
 export function ConcludeCard({ part }: ArtifactPartProps) {
 	// The model solution committed at pose time (part.reveal, the view-seam join), shown

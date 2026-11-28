@@ -56,7 +56,6 @@ export {
 } from "./flash.ts";
 export type { FlashAnswer, FlashItem, FlashResultDetails } from "./flash.ts";
 export {
-	CONFIDENT_ERROR,
 	PAUSED_LINE,
 	REWRITE_LINE,
 	PAUSE_AFTER_FAILURES,
@@ -74,6 +73,7 @@ export {
 } from "./concept.ts";
 export type { ConceptGraded, ConceptPoint, ConceptOutcome, ConceptPose, ConceptResultDetails } from "./concept.ts";
 export * from "./review.ts";
+export * from "./format.ts";
 export * from "./compaction.ts";
 export * from "./input-events.ts";
 export { parseFilePaths, quoteFilePath, filePathLabel } from "./file-paths.ts";
