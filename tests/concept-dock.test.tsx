@@ -94,7 +94,8 @@ test("reveal shows the target line, feedback and rating; a wrong answer at 80+ i
 	const ok = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded() } }));
 	try {
 		const t = ok.host.textContent!;
-		for (const part of ["Asked about", "shrink the smaller side", "What to add", "Right: the smaller wall", "Good", "Whole idea"]) assert.match(t, new RegExp(part));
+		// The grader's line is On your answer (spec 2026-11-28 coherent UX §4.3, phase 4 ruling 2).
+		for (const part of ["Asked about", "shrink the smaller side", "On your answer", "Right: the smaller wall", "Good", "Whole idea"]) assert.match(t, new RegExp(part));
 		assert.doesNotMatch(t, /confident error/);
 	} finally { await ok.done(); }
 	const miss = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded({ conf: 90 }, { outcome: "wrong", rating: 1 }) } }));
@@ -260,9 +261,9 @@ test("reveal lists points with words", async () => {
 		assert.match(t, /It returns 1 and raises on empty\./);
 		assert.doesNotMatch(t, /Index zero is the head/);
 		assert.ok(t.indexOf("Required points") < t.indexOf("It returns 1"));
-		await clickEl(host.querySelector('[data-testid="reveal-toggle-idea"]')!);
+		await clickEl(host.querySelector('[data-fold-id="idea"]')!);
 		assert.match(host.textContent!, /Key line.*Index zero is the head/);
-		await clickEl(host.querySelector('[data-testid="reveal-toggle-words"]')!);
+		await clickEl(host.querySelector('[data-fold-id="words"]')!);
 		assert.match(host.textContent!, /Your words.*the first one/);
 		assert.doesNotMatch(host.textContent!, /His words/);
 	} finally { await done(); }

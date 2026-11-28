@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewReveal } from "../components/review-reveal.tsx";
-import { conceptReveal, flashReveal } from "../src/core/reveal-model.ts";
+import { conceptReveal, flashReveal, splitNote } from "../src/core/reveal-model.ts";
 
 const graded = { outcome: "solved_with_hints", rating: 2, feedback: "Right: base case. Add: an equation.", miss: null, target: "holds before the loop", key: "A loop invariant holds before the loop and after each pass.", title: "Loop invariant", next: "2026-12-01T09:00:00Z" } as const;
 const concept = { pose: { id: "algo.inv", probe: "p" } as never, answer: "base case, induction", conf: 60, secs: 5, hints: 0 as const, failures: 0, graded };
@@ -16,13 +16,15 @@ const answer = (correct: boolean) => ({ correct, recalled: correct, key: ["a cou
 describe("conceptReveal", () => {
 	it("labels the asked part and the grader, and keeps the whole key apart", () => {
 		const m = conceptReveal(concept)!;
-		assert.deepEqual(m.rows.map((r) => r.label), ["Asked about", "What to add"]);
+		// The grader's line is the visible On your answer row (spec 2026-11-28 coherent UX §4.3, phase 4 ruling 2).
+		assert.deepEqual(m.rows.map((r) => r.label), ["Asked about"]);
 		assert.equal(m.rows[0]!.text, "holds before the loop");
+		assert.equal(m.onYourAnswer, graded.feedback);
 		assert.equal(m.wholeIdea, graded.key);
 		assert.equal(m.answer, "base case, induction");
 	});
-	it("shows No idea for a surrendered card", () => {
-		assert.equal(conceptReveal({ ...concept, surrendered: true, answer: "" })!.answer, "No idea");
+	it("shows Don't know for a surrendered card (spec §4.3)", () => {
+		assert.equal(conceptReveal({ ...concept, surrendered: true, answer: "" })!.answer, "Don't know");
 	});
 });
 
@@ -34,7 +36,11 @@ describe("conceptReveal, surrendered v2 card", () => {
 		assert.deepEqual(m.points, points);
 		assert.equal(m.modelAnswer, "The base case plus induction.");
 		assert.equal(m.rows.length, 0);
-		assert.equal(m.answer, "No idea");
+		assert.equal(m.answer, "Don't know");
+	});
+	it("puts the v2 grader line in On your answer", () => {
+		const m = conceptReveal({ ...v2, surrendered: false, answer: "x", graded: { ...graded, points: [], modelAnswer: "M", feedback: "You named the base case; the step is missing." } })!;
+		assert.equal(m.onYourAnswer, "You named the base case; the step is missing.");
 	});
 	it("takes the v2 branch from the iid even when no points were stored", () => {
 		const m = conceptReveal({ ...v2, graded: { ...graded, outcome: "surrendered", rating: 1, modelAnswer: "The base case plus induction." } })!;
@@ -61,9 +67,10 @@ describe("flashReveal", () => {
 	it("has no answer toggle for a choice-only card", () => {
 		assert.equal(flashReveal({ item, answer: answer(true), picks: [2], dontKnow: false, conf: 90, secs: 3 })!.answer, undefined);
 	});
-	it("adds the judge's reason to his words", () => {
+	it("keeps his words apart from the judge's reason (spec §5.4)", () => {
 		const m = flashReveal({ item, answer: answer(true), picks: [], dontKnow: false, conf: 90, secs: 3, said: "count each value", recall: "right", recallWhy: "names the count table" })!;
-		assert.equal(m.answer, "count each value (judged right: names the count table)");
+		assert.equal(m.answer, "count each value");
+		assert.equal(m.onYourAnswer, "names the count table");
 	});
 });
 
@@ -71,7 +78,7 @@ describe("ReviewReveal", () => {
 	const now = new Date(2026, 10, 28, 15, 0);
 	it("shows the rating word with its tone, meaning, back-in and calibration", () => {
 		const html = renderToStaticMarkup(<ReviewReveal model={conceptReveal({ ...concept, conf: 40 })!} now={now} />);
-		assert.match(html, /data-testid="reveal-chip"[^>]*data-tone="hard"[^>]*>Hard</);
+		assert.match(html, /data-testid="result-chip"[^>]*data-tone="help"[^>]*>Hard</, "Hard reads in the help tone (spec §4.1)");
 		assert.match(html, /right, with gaps/);
 		assert.match(html, /back in 3 days/);
 		assert.match(html, /you were only 40% sure/);
@@ -79,8 +86,27 @@ describe("ReviewReveal", () => {
 	});
 	it("keeps the toggles closed by default", () => {
 		const html = renderToStaticMarkup(<ReviewReveal model={conceptReveal(concept)!} now={now} />);
-		assert.match(html, /data-testid="reveal-toggle-answer"/);
+		assert.match(html, /data-fold-id="answer"[^>]*aria-expanded="false"|aria-expanded="false"[^>]*data-fold-id="answer"/);
 		assert.doesNotMatch(html, /base case, induction/);
+	});
+});
+
+describe("the reveal on the foundation", () => {
+	const now = new Date(2026, 10, 28, 15, 0);
+	const tone = (rating: number) => renderToStaticMarkup(<ReviewReveal model={{ ...conceptReveal(concept)!, rating }} now={now} />).match(/data-testid="result-chip"[^>]*data-tone="(\w+)"/)?.[1];
+	it("maps ratings to result tones", () => {
+		assert.deepEqual([1, 2, 3, 4].map(tone), ["miss", "help", "good", "easy"]);
+	});
+	it("shows On your answer as a visible row, reading text at his size, no rate tokens", () => {
+		const html = renderToStaticMarkup(<ReviewReveal model={conceptReveal(concept)!} now={now} />);
+		assert.match(html, /On your answer/);
+		assert.match(html, /Right: base case\. Add: an equation\./);
+		assert.doesNotMatch(html, /text-lg|--rate-/);
+		assert.match(html, /--lh-prose-size/);
+	});
+	it("splitNote breaks both label sets", () => {
+		assert.equal(splitNote("Held: a. Gap: b. Next time: c."), "Held: a.\nGap: b.\nNext time: c.");
+		assert.equal(splitNote("Right: a. Missing: b. Next time: c."), "Right: a.\nMissing: b.\nNext time: c.");
 	});
 });
 

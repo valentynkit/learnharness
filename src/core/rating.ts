@@ -9,6 +9,11 @@ export const RATING_META: Record<1 | 2 | 3 | 4, { word: string; meaning: string;
 	4: { word: "Easy", meaning: "right, fast and sure", tone: "easy" },
 };
 
+/** A rating's result tone (spec 2026-11-28 coherent UX §4.1): Again miss, Hard help, Good good, Easy easy. */
+export function ratingTone(tone: RatingTone | "none"): "miss" | "help" | "good" | "easy" | "neutral" {
+	return tone === "again" ? "miss" : tone === "hard" ? "help" : tone === "none" ? "neutral" : tone;
+}
+
 export function ratingMeta(rating: number): { word: string; meaning: string; tone: RatingTone | "none" } {
 	return RATING_META[rating as 1 | 2 | 3 | 4] ?? { word: `Rating ${rating}`, meaning: "", tone: "none" };
 }

@@ -7,7 +7,7 @@ describe("glossary", () => {
 	it("pins the names", () => {
 		assert.deepEqual(GLOSSARY, {
 			dontKnow: "Don't know", showOptions: "Show options", yourPick: "Your pick", yourAnswer: "Your answer",
-			yourThinking: "Your thinking", key: "Key", wholeIdea: "Whole idea", why: "Why", modelSolution: "Model solution",
+			yourThinking: "Your thinking", key: "Key", wholeIdea: "Whole idea", why: "Why", modelSolution: "Model solution", modelAnswer: "Model answer",
 			onYourAnswer: "On your answer", note: "Note", requiredPoints: "Required points", give: "Give", confidence: "Confidence",
 		});
 	});

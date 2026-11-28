@@ -12,6 +12,7 @@ export const GLOSSARY = {
 	wholeIdea: "Whole idea",
 	why: "Why",
 	modelSolution: "Model solution",
+	modelAnswer: "Model answer",
 	onYourAnswer: "On your answer",
 	note: "Note",
 	requiredPoints: "Required points",
