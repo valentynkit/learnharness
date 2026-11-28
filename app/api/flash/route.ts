@@ -13,6 +13,7 @@ import {
 	newFlashEndMarker,
 	newFlashPose,
 	newFlashResult,
+	pendingConceptOf,
 	pendingFlashOf,
 	summaryOf,
 	type FlashAnswer,
@@ -93,6 +94,7 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		if (isTurnRunning(chatId)) return bad("a turn is running", 409);
 		if (activeProblemOf(chat.messages)) return bad("finish or dismiss the problem first", 409);
 		if (hasUnresolvedQuestion(chat.messages)) return bad("answer the question first", 409);
+		if (pendingConceptOf(chat.messages)) return bad("answer the concept card first", 409);
 		if (pending) return Response.json({ item: pending.item });
 		const r = await runFlash(["next"]);
 		if (!r.ok) return bad(r.error, 409);

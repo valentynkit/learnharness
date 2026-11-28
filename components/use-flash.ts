@@ -138,7 +138,9 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	}, [revealedId, miss, release, released]);
 
 	// Enter while an agent turn runs waits for the reply, then asks for the next card.
-	const [queued, setQueued] = useState(false);
+	const [queued, setQueued] = useState<false | "next" | "switch">(false);
+	const switchRef = useRef<() => void>(() => {});
+	switchRef.current = () => void (concepts.owns || lastDeckOf(nativeMessages as never) === "concepts" ? act("next") : concepts.next());
 	useEffect(() => {
 		if (!queued) return;
 		if (!deckOpen) return setQueued(false);
@@ -148,6 +150,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		// A revealed card is answered, so next is valid behind it; only an unanswered card blocks.
 		if (pending || concepts.owns) return;
 		setQueued(false);
+		if (queued === "switch") return switchRef.current();
 		void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"));
 	}, [queued, busy, deckOpen, pending, revealed, act, released, nativeMessages]);
 
@@ -176,18 +179,20 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 			else void act("end");
 		},
 		/** `d`: serve the next card of the other deck. */
-		switchDeck: () => void (concepts.owns || lastDeckOf(nativeMessages as never) === "concepts" ? act("next") : concepts.next()),
+		switchDeck: () => switchRef.current(),
+		/** `d` or Enter past the plan: switch now, or after the running turn's reply. */
+		requestSwitch: () => (busy ? setQueued("switch") : switchRef.current()),
 		/** Stop: the deck whose card is on screen. */
 		endActive: () => (concepts.owns ? concepts.end() : act("end")),
 		notice,
 		today,
 		todayError,
 		setToday,
-		queued,
+		queued: queued !== false,
 		/** A next card is being fetched. */
 		loadingNext,
 		/** Enter on an open deck: next now, or after the running turn's reply. */
-		requestNext: () => (busy ? setQueued(true) : void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"))),
+		requestNext: () => (busy ? setQueued("next") : void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"))),
 		next: () => act("next"),
 		end: () => act("end"),
 		ask: (ask: "explain" | "similar" | "code") => {

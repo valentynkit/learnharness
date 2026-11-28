@@ -378,3 +378,21 @@ test("switchDeck serves a concept card from a problem card", async () => {
 		assert.equal(h.fetched.at(-1), "/api/concepts");
 	} finally { await h.done(); }
 });
+
+test("Enter-switch while a turn runs waits, then serves a concept card when the turn ends", async () => {
+	const marker = { id: "m1", role: "custom", customType: "flash-context", content: "x", display: false, details: { ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
+	const msgs = [pose, result({ conf: 50 }), marker];
+	const g = harness({ messages: msgs, review: true });
+	await g.render(msgs, true);
+	try {
+		await act(async () => { g.api.requestSwitch(); });
+		assert.equal(g.api.queued, true);
+		assert.deepEqual(g.posts, []);
+		await g.render(msgs, false);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.equal(g.posts.length, 1);
+		assert.equal((g.posts as Record<string, unknown>[])[0]!.action, "next");
+		assert.equal(g.fetched.at(-1), "/api/concepts");
+		assert.equal(g.api.queued, false);
+	} finally { await g.done(); }
+});

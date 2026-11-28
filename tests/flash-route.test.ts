@@ -10,7 +10,7 @@ const { GET, POST } = await import("../app/api/flash/route.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { setFlashJudgeEngine, judgeFlashRecall } = await import("../src/server/flash-cli.ts");
 const { beginTurn, endTurn } = await import("../src/server/turn-liveness.ts");
-const { newMessageId, newFlashPose, newFlashResult, pendingFlashOf } = await import("../src/core/index.ts");
+const { newMessageId, newFlashPose, newFlashResult, newConceptPose, pendingFlashOf } = await import("../src/core/index.ts");
 
 const TODAY = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8").replace(/\n/g, " ");
 const argvLog = path.join(root, "argv.log");
@@ -98,6 +98,16 @@ describe("/api/flash", () => {
 			assert.equal((await r2.json() as { error: string }).error, "a turn is running");
 			assert.equal(msgs(running).length, 0);
 		} finally { endTurn(running); }
+		assert.deepEqual(argv(), []);
+	});
+
+	it("next refuses while a concept card is pending and appends nothing", async () => {
+		fake();
+		const cpose = newConceptPose("call_concept_00000001", { id: "algo.alpha", cue: "near", mode: "recall", probe: "Q?", hintAvailable: true, iid: "a1" } as never);
+		const id = newChat([cpose]);
+		const r = await post({ chatId: id, action: "next" });
+		assert.equal(r.status, 409);
+		assert.equal(msgs(id).length, 1);
 		assert.deepEqual(argv(), []);
 	});
 
