@@ -191,6 +191,7 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 				question={pose.probe}
 				give={pose.give}
 				questionTestId="concept-probe"
+				plain
 			/>
 			{hint && <p data-testid="concept-hint-text" className={ROLE.reading}>Hint: {hint}</p>}
 			{options ? (
@@ -266,6 +267,8 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	const [flagged, setFlagged] = useState(!!details.flagged);
 	const [error, setError] = useState("");
 	const retryable = !g && details.failures > 0 && details.failures < PAUSE_AFTER_FAILURES;
+	// The answer is saved before it is graded: no failure yet means the grade is on its way.
+	const grading = !g && details.failures === 0;
 	const handoff = review && today ? conceptsHandoffOf(today) : null;
 	const pastPlan = !!review && !!today && today.concepts.state !== "in_plan" && today.concepts.state !== "empty" && today.concepts.left > 0;
 
@@ -289,8 +292,8 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 		setFlagging(false);
 	};
 
-	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw });
-	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw };
+	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw, grading });
+	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw, grading };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
@@ -302,6 +305,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 				e.preventDefault();
 				return;
 			}
+			if (e.key === "Enter" && f.grading) return;
 			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
 			else if (e.key === "k" && f.pastPlan) f.onNext();
 			else if (e.key === "d" && f.sw && f.onSwitch) f.onSwitch();
@@ -324,15 +328,17 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 					<p className={`whitespace-pre-wrap ${ROLE.hisWords}`}>{details.surrendered ? GLOSSARY.dontKnow : details.answer}</p>
 				</div>
 				<div data-testid="concept-grader-out">
-					{retryable ? (
+					{grading ? (
+						<p className={ROLE.chrome}>Grading…</p>
+					) : retryable ? (
 						<Notice level="warn" text="Grader unavailable." action={{ label: "Retry", onClick: () => void retry() }} />
 					) : (
-						<Notice level="info" text="Grader unavailable; this answer stays ungraded. Enter moves on." />
+						<Notice level="info" text="Grader unavailable; this answer is graded at the next Start review." />
 					)}
 				</div>
 				{error && <Notice level="error" text={error} />}
 				<div data-testid="concept-footer">
-					<FooterKeys keys={[{ k: "r", label: "retry", show: retryable }, { k: "Enter", label: "next" }, { k: "q", label: "stop" }]} />
+					<FooterKeys keys={[{ k: "r", label: "retry", show: retryable }, { k: "Enter", label: "next", show: !grading }, { k: "q", label: "stop" }]} />
 				</div>
 			</div>
 		);

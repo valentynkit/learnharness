@@ -34,3 +34,12 @@ test("RequiredPoints keeps hit and missed rows in their tones", () => {
 	assert.match(html, /--result-miss[^>]*>✗ missed/);
 	assert.match(html, /Required points/);
 });
+
+test("concept probes and setups are plain text, so Rust types survive (phase 4 review fix)", () => {
+	const html = renderToStaticMarkup(
+		<ConceptDock chatId="c" pending={{ toolCallId: "k2", pose: { id: "algo.a", probe: "nums is Vec<i32> and you add each n", setup: "# of swaps in Mutex<i32>" } as never, posedAt: Date.now() }} revealed={null} onNext={() => {}} onEnd={() => {}} />,
+	);
+	assert.match(html, /nums is Vec&lt;i32&gt; and you add each n/);
+	assert.match(html, /# of swaps in Mutex&lt;i32&gt;/);
+	assert.doesNotMatch(html, /<h1/);
+});

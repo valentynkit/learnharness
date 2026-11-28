@@ -18,6 +18,7 @@ export function ItemQuestion({
 	details,
 	give,
 	questionTestId,
+	plain,
 }: {
 	eyebrow: ReactNode;
 	header?: ReactNode;
@@ -28,7 +29,10 @@ export function ItemQuestion({
 	details?: string;
 	give?: string[];
 	questionTestId?: string;
+	/** Setup and question as plain text: concept items are not markdown, and `Vec<i32>` must survive. */
+	plain?: boolean;
 }) {
+	const text = (t: string) => (plain ? <p className="whitespace-pre-wrap">{t}</p> : <ToolContentResponse>{t}</ToolContentResponse>);
 	return (
 		<div data-testid="item-question" className="flex flex-col gap-3">
 			<div>
@@ -36,13 +40,11 @@ export function ItemQuestion({
 				{header && <div className="mt-1">{header}</div>}
 			</div>
 			{setup && (
-				<div className={ROLE.reading}>
-					<ToolContentResponse>{setup}</ToolContentResponse>
-				</div>
+				<div className={ROLE.reading}>{text(setup)}</div>
 			)}
 			{code && <ToolContentResponse>{`\`\`\`${lang ?? ""}\n${code}\n\`\`\``}</ToolContentResponse>}
 			<div data-testid={questionTestId} className={ROLE.reading}>
-				<ToolContentResponse>{question}</ToolContentResponse>
+				{text(question)}
 			</div>
 			{details && (
 				<div className={ROLE.reading}>
