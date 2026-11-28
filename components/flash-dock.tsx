@@ -262,7 +262,9 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 			}
 			if (!s.optionsOpen) {
 				// Esc left the recall box: Enter brings the caret back, it never checks from outside.
-				if (e.key === "Enter" && textRef.current) {
+				// A focused button or an open dialog keeps its own Enter.
+				const t = e.target as Element | null;
+				if (e.key === "Enter" && textRef.current && !t?.closest?.("button, [role=dialog], [role=menu]")) {
 					e.preventDefault();
 					textRef.current.focus();
 				}

@@ -502,3 +502,18 @@ test("the reveal footer is the shared key row", async () => {
 		assert.match(footer.textContent!, /code/);
 	} finally { await done(); }
 });
+
+test("Enter on a focused button keeps its native action; the refocus is only for a blank target (review fix)", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: { toolCallId: ID, item: { ...ITEM, recall: true } } }));
+	try {
+		const input = host.querySelector<HTMLTextAreaElement>('[data-testid="flash-recall-input"]')!;
+		let focused = 0;
+		input.focus = () => { focused++; };
+		const button = host.querySelector<HTMLButtonElement>('[data-testid="flash-no-idea"]')!;
+		const ev = keyEvent("Enter");
+		await act(async () => { button.dispatchEvent(ev); });
+		assert.equal(focused, 0);
+		assert.equal(ev.defaultPrevented, false);
+	} finally { await done(); }
+});

@@ -416,3 +416,18 @@ test("while grading the slider is disabled and arrows and 0 do nothing", async (
 		release();
 	} finally { await done(); }
 });
+
+test("an answer being graded says Grading and Enter waits; after the pause it says when it is graded (review fix)", async () => {
+	setup();
+	let nexts = 0;
+	const grading: ConceptResultDetails = { pose: POSE, answer: "x", conf: 50, secs: 9, hints: 0, failures: 0 };
+	const a = await mount(dock({ pending: null, onNext: () => nexts++, revealed: { toolCallId: ID, details: grading } }));
+	try {
+		assert.match(a.host.textContent!, /Grading…/);
+		assert.equal(a.host.querySelector('[data-testid="notice"]'), null);
+		await key("Enter");
+		assert.equal(nexts, 0);
+	} finally { await a.done(); }
+	const b = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: { ...grading, failures: 2 } } }));
+	try { assert.match(b.host.textContent!, /graded at the next Start review/); } finally { await b.done(); }
+});
