@@ -878,10 +878,12 @@ function QuestionDockForm({
 								// Esc ends dictation (the dictate decisions: click-again
 								// or Esc) — stopPropagation claims it (keyboard wave
 								// A) so the window chain doesn't also abort a turn.
-								if (e.key === "Escape" && onEscape) {
+								// Esc leaves the field (dictation stops first); the next Esc reaches the dismiss chain.
+								if (e.key === "Escape") {
 									e.preventDefault();
 									e.stopPropagation();
-									onEscape();
+									onEscape?.();
+									e.currentTarget.blur();
 									return;
 								}
 								// Chat convention: Enter submits, Shift+Enter is a newline;
@@ -906,10 +908,18 @@ function QuestionDockForm({
 								// Esc ends dictation (the dictate decisions: click-again
 								// or Esc) — stopPropagation claims it (keyboard wave
 								// A) so the window chain doesn't also abort a turn.
-								if (e.key === "Escape" && onEscape) {
+								// Esc leaves the field (dictation stops first); the next Esc reaches the dismiss chain.
+								if (e.key === "Escape") {
 									e.preventDefault();
 									e.stopPropagation();
-									onEscape();
+									onEscape?.();
+									e.currentTarget.blur();
+									return;
+								}
+								// Alt+←/→ set confidence from inside the field (spec 2026-11-28 coherent UX §5.7).
+								if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && kind === "quiz" && !sel.dontKnow) {
+									e.preventDefault();
+									setConfIdx((i) => Math.min(CONFIDENCE_STOPS.length - 1, Math.max(0, i + (e.key === "ArrowRight" ? 1 : -1))));
 									return;
 								}
 								// THE STANDARD CHORD (owner round 5, 2026-10-05): Enter

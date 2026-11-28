@@ -133,10 +133,12 @@ export function PracticeDock({ problemCallId, input, expanded, onExpand, onSubmi
 					onKeyDown={(e) => {
 						// Esc ends dictation — stopPropagation claims it (the
 						// keyboard machine) so the window chain doesn't also fire.
-						if (e.key === "Escape" && onEscape) {
+						// Esc leaves the field (dictation stops first); the next Esc reaches the dismiss chain.
+						if (e.key === "Escape") {
 							e.preventDefault();
 							e.stopPropagation();
-							onEscape();
+							onEscape?.();
+							e.currentTarget.blur();
 							return;
 						}
 						// Enter SENDS — the single lane (owner round 2, 2026-10-05);

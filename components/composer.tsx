@@ -30,9 +30,9 @@ export function enterAction(state: {
 }): "stop" | "send" | "next" | "none" {
 	// Composer steering (owner arc 2026-10-03): while a turn runs, typed
 	// text makes Enter a STEER (the queue-and-redirect send); Enter with
-	// an empty composer stays the stop shortcut. The button itself keeps
-	// the square — Stop stays one click away at all times.
-	if (state.busy) return state.canSend ? "send" : "stop";
+	// The button itself keeps the square — Stop stays one click away at all times.
+	// Empty Enter while busy does nothing; Esc or Stop stop (spec 2026-11-28 coherent UX §5.7).
+	if (state.busy) return state.canSend ? "send" : "none";
 	if (state.canSend) return "send";
 	if (state.nextProblem) return "next";
 	return "none";
@@ -139,8 +139,9 @@ export function Composer({
 	 *  empty-Enter share it. */
 	onNext?: () => void;
 }) {
-	const act = () => {
-		const action = enterAction({ busy, canSend, nextProblem });
+	// The Stop button submits the form too: a click on it stops; only the Enter key skips the stop.
+	const act = (fromKey = false) => {
+		const action = !fromKey && busy && !canSend ? "stop" : enterAction({ busy, canSend, nextProblem });
 		if (action === "stop") onStop();
 		else if (action === "send") onSend();
 		else if (action === "next") onNext?.();
@@ -175,7 +176,7 @@ export function Composer({
 					// across every input in the app (thinking field, answers).
 					if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !e.shiftKey)) {
 						e.preventDefault();
-						act();
+						act(true);
 					}
 				}}
 				placeholder={placeholder}
