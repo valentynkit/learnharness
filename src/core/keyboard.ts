@@ -236,6 +236,13 @@ export function layerOpen(doc: Document): boolean {
 	return !!doc.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]');
 }
 
+/** The key a dock handler reads: a printed key as the registry matches it (physical letter on a
+ *  non-Latin layout, "shift+x" for a shifted letter), named keys as `key`; null behind a layer. */
+export function dockKey(e: KeyboardEvent): string | null {
+	if (typeof document !== "undefined" && layerOpen(document)) return null;
+	return e.key.length === 1 ? eventBinding(e) : e.key;
+}
+
 /** The window event name a registry action dispatches/answers on —
  *  the ONE spelling shared by the dispatcher (keyboard-shortcuts) and
  *  every surface listener. Born from the ⌘B bug (owner interlude

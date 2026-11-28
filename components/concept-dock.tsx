@@ -13,6 +13,7 @@ import {
 	PAUSE_AFTER_FAILURES,
 	conceptReveal,
 	conceptsHandoffOf,
+	dockKey,
 	isTypingSurface,
 	switchOf,
 	type ConceptPose,
@@ -145,6 +146,8 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	}, [options]);
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			const k = dockKey(e);
+			if (k === null) return;
 			if (e.altKey && e.code === "KeyH" && !e.metaKey && !e.ctrlKey) {
 				e.preventDefault();
 				if (state.current.canHint) void state.current.askHint();
@@ -152,30 +155,30 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 			}
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
 			// Esc only leaves the answer box; q stops the deck.
-			if (e.key === "Escape") {
+			if (k === "Escape") {
 				if (isTypingSurface(e)) (e.target as HTMLElement).blur?.();
 				return;
 			}
 			if (typingTarget(e)) return;
-			if (e.key === "q") {
+			if (k === "q") {
 				e.preventDefault();
 				state.current.onEnd();
-			} else if (e.key === "o" && state.current.canOptions && !state.current.hasOptions) {
+			} else if (k === "o" && state.current.canOptions && !state.current.hasOptions) {
 				e.preventDefault();
 				void state.current.showOptions();
 			} else if (state.current.busy) {
 				// Grading: the answer is in, nothing below changes it.
 				return;
-			} else if (e.key === "0" && !(state.current.canOptions && !state.current.hasOptions)) {
+			} else if (k === "0" && !(state.current.canOptions && !state.current.hasOptions)) {
 				// Don't know is offered only once the options are out (or there are none).
 				e.preventDefault();
 				state.current.surrender();
-			} else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+			} else if (k === "ArrowLeft" || k === "ArrowRight") {
 				e.preventDefault();
-				stepConf(e.key === "ArrowLeft" ? -1 : 1);
-			} else if (/^[1-4]$/.test(e.key) && state.current.hasOptions) {
+				stepConf(k === "ArrowLeft" ? -1 : 1);
+			} else if (/^[1-4]$/.test(k) && state.current.hasOptions) {
 				e.preventDefault();
-				state.current.pickOption(Number(e.key) - 1);
+				state.current.pickOption(Number(k) - 1);
 			}
 		};
 		window.addEventListener("keydown", onKey);
@@ -297,25 +300,27 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw, grading };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			const k = dockKey(e);
+			if (k === null) return;
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
 			const f = fns.current;
 			if (f.flagging) {
-				if (e.key === "Escape") setFlagging(false);
-				else if (/^[1-4]$/.test(e.key)) void f.flag(FLAG_REASONS[Number(e.key) - 1]!.reason);
+				if (k === "Escape") setFlagging(false);
+				else if (/^[1-4]$/.test(k)) void f.flag(FLAG_REASONS[Number(k) - 1]!.reason);
 				else return;
 				e.preventDefault();
 				return;
 			}
-			if (e.key === "Enter" && f.grading) return;
-			// A focused button takes its own Enter (Retry, a flag reason).
-			if (e.key === "Enter" && (e.target as Element | null)?.closest?.("button")) return;
-			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
-			else if (e.key === "k" && f.pastPlan) f.onNext();
-			else if (e.key === "d" && f.sw && f.onSwitch) f.onSwitch();
-			else if (e.key === "r" && f.retryable) void f.retry();
-			else if (e.key === "b" && f.graded && !f.flagged) setFlagging(true);
-			else if (e.key === "n" && f.hasNote) setNoteOpen((v) => !v);
-			else if (e.key === "q") f.onEnd();
+			if (k === "Enter" && f.grading) return;
+			// Retry and the flag reasons take their own Enter; every other focused control moves on.
+			if (k === "Enter" && (e.target as Element | null)?.closest?.("[data-own-enter]")) return;
+			if (k === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
+			else if (k === "k" && f.pastPlan) f.onNext();
+			else if (k === "d" && f.sw && f.onSwitch) f.onSwitch();
+			else if (k === "r" && f.retryable) void f.retry();
+			else if (k === "b" && f.graded && !f.flagged) setFlagging(true);
+			else if (k === "n" && f.hasNote) setNoteOpen((v) => !v);
+			else if (k === "q") f.onEnd();
 			else return;
 			e.preventDefault();
 		};
@@ -353,7 +358,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 			{flagging && (
 				<div data-testid="flag-reasons" className="flex flex-wrap gap-2">
 					{FLAG_REASONS.map((f, i) => (
-						<button key={f.reason} type="button" data-testid="flag-reason" onClick={() => void flag(f.reason)} className="flex items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1 font-ui text-sm hover:bg-muted">
+						<button key={f.reason} type="button" data-own-enter="" data-testid="flag-reason" onClick={() => void flag(f.reason)} className="flex items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1 font-ui text-sm hover:bg-muted">
 							<Key k={i + 1} />
 							{f.text}
 						</button>

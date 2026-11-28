@@ -122,14 +122,23 @@ export function quizProgress(messages: readonly LhMessage[]): { runId: string; i
 	if (!last) return null;
 	const graded = quizItems(messages, "").filter((i) => i.runId === last.runId);
 	const done = graded.some((i) => i.item === i.of);
-	if (!done && graded.some((i) => i.item === last.item) && finishedTurnAfter(messages, last.callId)) return null;
+	if (!done && itemAfter(messages, last.callId)) return null;
 	return { runId: last.runId, item: last.item, of: last.of, done };
 }
 
-/** A finished assistant turn after the call's message: the run was left (phase 6 plan ruling 3). */
-function finishedTurnAfter(messages: readonly LhMessage[], callId: string): boolean {
-	const at = messages.findIndex((m) => (m as { role?: string }).role === "assistant" && (m as AssistantMessage).content?.some((b) => b.type === "toolCall" && b.id === callId));
-	return messages.slice(at + 1).some((m) => (m as { role?: string }).role === "assistant" && (m as { stopReason?: string }).stopReason === "stop");
+/** A probe or problem posed without `run` after the call: the run was left for other work. The
+ *  pause between items is not leaving: the agent stops and waits for Next problem every time. */
+function itemAfter(messages: readonly LhMessage[], callId: string): boolean {
+	let seen = false;
+	for (const m of messages) {
+		if ((m as { role?: string }).role !== "assistant") continue;
+		for (const b of (m as AssistantMessage).content ?? []) {
+			if (b.type !== "toolCall") continue;
+			if (b.id === callId) seen = true;
+			else if (seen && ITEM_TOOLS.has(b.name) && !parseRun(b.arguments)) return true;
+		}
+	}
+	return false;
 }
 
 /** The chat header's label while a run is unfinished (phase 3 ruling 5). */

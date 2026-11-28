@@ -456,3 +456,23 @@ test("Enter on a focused Retry button retries, it does not move on", async () =>
 		assert.equal(nexts, 0);
 	} finally { await done(); }
 });
+
+test("Enter on a focused fold trigger still moves on (only Retry and flag reasons keep their Enter)", async () => {
+	setup();
+	let nexts = 0;
+	const { host, done } = await mount(dock({ pending: null, onNext: () => nexts++, revealed: { toolCallId: ID, details: graded() } }));
+	try {
+		const fold = host.querySelector('[data-testid="concept-reveal"] [aria-expanded]')!;
+		await act(async () => { fold.dispatchEvent(keyEvent("Enter")); });
+		assert.equal(nexts, 1);
+	} finally { await done(); }
+});
+
+test("b on a Ukrainian layout (и on KeyB) opens the flag reasons", async () => {
+	setup();
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded() } }));
+	try {
+		await act(async () => { window.dispatchEvent(keyEvent("и", { code: "KeyB" })); });
+		assert.ok(host.querySelector('[data-testid="flag-reasons"]'));
+	} finally { await done(); }
+});

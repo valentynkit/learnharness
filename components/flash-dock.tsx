@@ -5,7 +5,7 @@ import { ReviewReveal } from "@/components/review-reveal";
 import { ConfidenceControl, FooterKeys, Key, Notice } from "@/components/kit";
 import { ROLE } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
-import { GLOSSARY, JUDGE_OUT, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
+import { GLOSSARY, JUDGE_OUT, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, dockKey, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
 export interface FlashDockProps {
@@ -194,43 +194,45 @@ function PendingCard({ chatId, pending, onNext, onEnd, onToday }: FlashDockProps
 	state.current = { toggle, submitChoice, item, optionsOpen, onEnd };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			const k = dockKey(e);
+			if (k === null) return;
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
 			// Esc only leaves the answer box; q stops the deck.
-			if (e.key === "Escape") {
+			if (k === "Escape") {
 				if (isTypingSurface(e)) (e.target as HTMLElement).blur?.();
 				return;
 			}
 			if (typingTarget(e)) return;
 			const s = state.current;
-			if (e.key === "q") {
+			if (k === "q") {
 				e.preventDefault();
 				s.onEnd();
 				return;
 			}
-			if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+			if (k === "ArrowLeft" || k === "ArrowRight") {
 				e.preventDefault();
-				stepConf(e.key === "ArrowLeft" ? -1 : 1);
+				stepConf(k === "ArrowLeft" ? -1 : 1);
 				return;
 			}
 			if (!s.optionsOpen) {
 				// Esc left the recall box: Enter brings the caret back, it never checks from outside.
 				// A focused button or an open dialog keeps its own Enter.
 				const t = e.target as Element | null;
-				if (e.key === "Enter" && textRef.current && !t?.closest?.("button, [role=dialog], [role=menu]")) {
+				if (k === "Enter" && textRef.current && !t?.closest?.("button, [role=dialog], [role=menu]")) {
 					e.preventDefault();
 					textRef.current.focus();
 				}
 				return;
 			}
-			if (e.key === "Enter") {
+			if (k === "Enter") {
 				e.preventDefault();
 				s.submitChoice();
-			} else if (e.key === "0") {
+			} else if (k === "0") {
 				e.preventDefault();
 				setDontKnow((d) => !d);
 				setPicks([]);
-			} else if (/^[1-9]$/.test(e.key)) {
-				const n = Number(e.key);
+			} else if (/^[1-9]$/.test(k)) {
+				const n = Number(k);
 				if (!s.item.options.some((o) => o.n === n)) return;
 				e.preventDefault();
 				s.toggle(n);
@@ -374,17 +376,19 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 	fns.current = { onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote, onSwitch, sw: !!sw, enterSwitch };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			const k = dockKey(e);
+			if (k === null) return;
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
 			const f = fns.current;
-			if (e.key === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.enterSwitch && f.onSwitch ? f.onSwitch : f.onNext)();
-			else if (e.key === "k" && f.pastPlan) f.onNext();
-			else if (e.key === "d" && f.sw && f.onSwitch) f.onSwitch();
-			else if (e.key === "e" && !f.hideExplain) f.onAsk("explain");
-			else if (e.key === "s" && f.miss) f.onAsk("similar");
-			else if (e.key === "c") f.onAsk("code");
-			else if (e.key === "b") setNoting(true);
-			else if (e.key === "n" && f.hasNote) setNoteOpen((v) => !v);
-			else if (e.key === "q") f.onEnd();
+			if (k === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.enterSwitch && f.onSwitch ? f.onSwitch : f.onNext)();
+			else if (k === "k" && f.pastPlan) f.onNext();
+			else if (k === "d" && f.sw && f.onSwitch) f.onSwitch();
+			else if (k === "e" && !f.hideExplain) f.onAsk("explain");
+			else if (k === "s" && f.miss) f.onAsk("similar");
+			else if (k === "c") f.onAsk("code");
+			else if (k === "b") setNoting(true);
+			else if (k === "n" && f.hasNote) setNoteOpen((v) => !v);
+			else if (k === "q") f.onEnd();
 			else return;
 			e.preventDefault();
 		};

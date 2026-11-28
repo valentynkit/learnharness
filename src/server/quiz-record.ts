@@ -30,7 +30,9 @@ export async function recordQuizItems(
 	}
 	for (const item of items) {
 		if (sent.has(item.key) || inFlight.has(item.key)) continue;
-		const args = ["quiz", "item", "--key", item.key, "--run", item.runId, "--item", String(item.item), "--of", String(item.of), "--verdict", item.verdict, "--t", new Date(item.gradedAt).toISOString()];
+		const args = ["quiz", "item", "--key", item.key, "--run", item.runId, "--item", String(item.item), "--of", String(item.of), "--verdict", item.verdict];
+		// The graded time, when the result carries one; otherwise the CLI stamps now.
+		if (Number.isFinite(item.gradedAt) && item.gradedAt > 0) args.push("--t", new Date(item.gradedAt).toISOString());
 		if (item.conf !== null) args.push("--conf", String(item.conf));
 		inFlight.add(item.key);
 		try {

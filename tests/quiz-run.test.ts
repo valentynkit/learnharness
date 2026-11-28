@@ -143,8 +143,12 @@ describe("review fixes", () => {
 const say = (t: number, stopReason = "stop") => ({ id: `m${n++}`, role: "assistant", content: [{ type: "text", text: "ok" }], stopReason, timestamp: t }) as unknown as LhMessage;
 
 describe("abandoned and skipped", () => {
-	it("a run left unfinished drops its header once a finished turn has no run call", () => {
+	it("the pause between items keeps the header: the agent stops and waits for Next problem (review fix)", () => {
 		const msgs = [...run3(0).slice(0, 4), say(10 * MIN)];
+		assert.equal(quizProgress(msgs)?.item, 2);
+	});
+	it("a run left for other work drops its header: a later item without run", () => {
+		const msgs = [...run3(0).slice(0, 4), say(10 * MIN), call("x1", "probe", { question: "q" }, 12 * MIN)];
 		assert.equal(quizProgress(msgs), null);
 	});
 	it("a question waiting keeps the header", () => {

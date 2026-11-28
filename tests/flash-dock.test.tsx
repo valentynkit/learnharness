@@ -517,3 +517,29 @@ test("Enter on a focused button keeps its native action; the refocus is only for
 		assert.equal(ev.defaultPrevented, false);
 	} finally { await done(); }
 });
+
+// Phase 6 review fixes: Review keys on any layout, and not behind a layer.
+const layoutKey = async (k: string, code: string) => { await act(async () => { window.dispatchEvent(Object.assign(keyEvent(k), { code })); }); };
+test("q on a Ukrainian layout (й on KeyQ) stops the deck from the reveal", async () => {
+	setup();
+	let ends = 0;
+	const { done } = await mount(dock({ pending: null, onEnd: () => ends++, revealed: { toolCallId: ID, details: details() } }));
+	try {
+		await layoutKey("й", "KeyQ");
+		assert.equal(ends, 1);
+	} finally { await done(); }
+});
+test("with a dialog open, Enter and q leave the reveal alone", async () => {
+	setup();
+	let nexts = 0;
+	let ends = 0;
+	const layer = document.createElement("div");
+	layer.setAttribute("role", "dialog");
+	document.body.append(layer);
+	const { done } = await mount(dock({ pending: null, onNext: () => nexts++, onEnd: () => ends++, revealed: { toolCallId: ID, details: details() } }));
+	try {
+		await key("Enter");
+		await key("q");
+		assert.deepEqual([nexts, ends], [0, 0]);
+	} finally { await done(); layer.remove(); }
+});

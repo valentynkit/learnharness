@@ -76,3 +76,12 @@ test("a malformed transcript warns and resolves", async () => {
 		console.warn = warn;
 	}
 });
+
+test("an item with no graded time leaves --t out, so the CLI stamps now (review fix)", async () => {
+	resetQuizRecordCache();
+	const sent: string[][] = [];
+	const untimed = [call("u1", { run: { item: 1, of: 1 } }, 0), { ...result("u1", { kind: "quiz", correct: true, confidence: 60, answers: [] }, 0), timestamp: undefined } as unknown as LhMessage];
+	await recordQuizItems("chat5", untimed, async (args) => (sent.push(args), { ok: true, json: {} }));
+	assert.equal(sent.length, 1);
+	assert.ok(!sent[0]!.includes("--t"));
+});
