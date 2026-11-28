@@ -69,6 +69,8 @@ export interface LhViewMessage {
 	parts: LhViewPart[];
 	/** The subagentResult meta the steer cards read (marker details). */
 	metadata?: unknown;
+	/** Assistant groups: the native message ids merged into this one, in order. */
+	sourceIds?: string[];
 }
 
 /** A tool call's live execution outcome (from tool_execution_end). */
@@ -281,8 +283,9 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 			if (group) {
 				// Same group: the step separator renders between the steps.
 				group.parts.push({ type: "step-start" }, ...parts);
+				(group.sourceIds ??= [group.id]).push(m.id);
 			} else {
-				out.push({ id: m.id, role: "assistant", parts: [{ type: "step-start" }, ...parts] });
+				out.push({ id: m.id, role: "assistant", parts: [{ type: "step-start" }, ...parts], sourceIds: [m.id] });
 			}
 			continue;
 		}

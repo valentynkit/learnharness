@@ -22,7 +22,7 @@ import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { Separator } from "@/components/ui/separator";
 import { AnsweredCard } from "@/components/answered-card";
 import { FeedbackNote } from "@/components/feedback-note";
-import { MODE, feedbackLayout, learnTopicClosed, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
+import { MODE, feedbackLayout, learnEndViewId, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
 import { EndMarker } from "@/components/kit";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { artifactRenderers } from "@/components/artifacts";
@@ -593,7 +593,7 @@ export function Chat({
 	// A finished quiz run's end line, after its last item (spec 2026-11-28 coherent UX §5.2).
 	const quizEnds = useMemo(() => quizEndsByCall(nativeMessages, chatId), [nativeMessages, chatId]);
 	// A Learn session's close, after the message that closes its topic (spec 2026-11-28 coherent UX §5.6).
-	const learnEnd = useMemo(() => (kind === "practice" ? null : learnTopicClosed(nativeMessages)), [kind, nativeMessages]);
+	const learnEndId = useMemo(() => (kind === "practice" ? null : learnEndViewId(messages, nativeMessages)), [kind, messages, nativeMessages]);
 
 	const [composerDraftRevision, setComposerDraftRevision] = useState(0);
 	/* The composer draft ref is synchronous, so sends and dictation flushes
@@ -1712,7 +1712,7 @@ export function Chat({
 										</MessageContent>
 									</Message>
 									)}
-									{learnEnd?.messageId === m.id && <EndMarker mode={MODE.learn} lines={["the debrief runs when you close the app"]} />}
+									{learnEndId === m.id && <EndMarker mode={MODE.learn} lines={["the debrief runs when you close the app"]} />}
 								</Fragment>
 							))}
 
