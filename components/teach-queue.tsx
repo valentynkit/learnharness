@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { titleFromPrompt } from "@/src/core";
 import { CONFIDENCE_COLORS } from "@/components/confidence-rail";
 import { TeachQueueOverlay } from "@/components/teach-queue-overlay";
 
@@ -77,7 +78,8 @@ export function teachOpening(topic: Pick<TeachTopic, "id" | "title">): string {
 export function teachChatFor(topic: TeachTopic, chats: readonly QueueChat[]): QueueChat | undefined {
 	const prefix = `teach ${topic.id}:`;
 	return chats
-		.filter((c) => c.kind === "teach" && (c.title === topic.title || c.title.startsWith(prefix)) && (!topic.added || c.createdAt.slice(0, 10) >= topic.added))
+		// The server stores the title as titleFromPrompt makes it (whitespace folded, cut at 72).
+		.filter((c) => c.kind === "teach" && (c.title === titleFromPrompt(topic.title) || c.title.startsWith(prefix)) && (!topic.added || c.createdAt.slice(0, 10) >= topic.added))
 		.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 }
 
