@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ConfidenceRail } from "@/components/confidence-rail";
 import { GlyphMark } from "@/components/ui/glyph-mark";
 import { ThinkingBlock } from "@/components/thinking-block";
+import { ResultChip } from "@/components/kit";
+import { VERDICT } from "@/src/core";
 import { PathText } from "@/components/file-path-chip";
 import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
@@ -23,18 +25,17 @@ import { answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core
 export function AnsweredCard({
 	answer: savedAnswer,
 	input,
-	openWhyOnMiss = false,
 }: {
 	answer: QuestionAnswerData;
 	input?: unknown;
-	/** The next quizzing call arrived without a note on this answer: a miss opens its Why. */
-	openWhyOnMiss?: boolean;
 }) {
 	const answer = answerForPresentation(savedAnswer, input);
-	const missed = answer.correct === false || answer.dontKnow;
-	// His toggle wins; until he toggles, the Why follows the live layout. The tucked explanation (predictions, owner 2026-10-03).
+	const isGuess = answer.questionType === "predict";
+	const missed = !isGuess && (answer.correct === false || answer.dontKnow);
+	// A missed check opens its Why; a right one and a guess keep it folded; his toggle wins
+	// (spec 2026-11-28 coherent UX §7a).
 	const [whyToggled, setWhyOpen] = useState<boolean | null>(null);
-	const whyOpen = whyToggled ?? (missed && openWhyOnMiss);
+	const whyOpen = whyToggled ?? missed;
 	if (answer.dismissed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
@@ -90,7 +91,8 @@ export function AnsweredCard({
 									: isExplain
 										? "Explain"
 											: "Question"}
-				{isQuiz &&
+				{isQuiz && isGuess && <ResultChip tone={VERDICT.guess.tone} word={VERDICT.guess.word} />}
+				{isQuiz && !isGuess &&
 					(answer.dontKnow ? (
 						<span className="rounded bg-muted px-1.5 py-0.5">didn't know</span>
 					) : answer.correct ? (
@@ -121,7 +123,8 @@ export function AnsweredCard({
 								className={cn(
 									"flex items-center gap-2 rounded-lg border px-3 py-1.5",
 									sel && key && "border-green-500/60 bg-green-500/10",
-									sel && !key && isQuiz && "border-red-500/60 bg-red-500/10",
+									sel && !key && isQuiz && !isGuess && "border-red-500/60 bg-red-500/10",
+									sel && !key && isGuess && "border-primary bg-accent",
 									sel && !isQuiz && "border-primary bg-accent",
 									!sel && key && "border-green-500/40",
 								)}
@@ -131,17 +134,17 @@ export function AnsweredCard({
 									// \ding{55} hand-drawn shapes (owner, round 6); see ui/glyph-mark.
 									<span
 										aria-hidden
-										data-mark={sel && key ? "check" : sel && !key ? "x" : !sel && key ? "check" : undefined}
+										data-mark={sel && key ? "check" : sel && !key && !isGuess ? "x" : !sel && key ? "check" : undefined}
 										className={cn(
 											"flex shrink-0 items-center",
 											sel && key && "text-green-500",
-											sel && !key && "text-red-500",
+											sel && !key && !isGuess && "text-red-500",
 											!sel && key && "text-green-500",
 										)}
 									>
 										{/* Owner round 8: a touch smaller than the text (size-4→size-3.5,
 											   ≈14px vs the 16px row) while centered. */}
-										{(key || sel) && <GlyphMark kind={key ? "check" : "x"} className="size-3.5" />}
+										{(key || (sel && !isGuess)) && <GlyphMark kind={key ? "check" : "x"} className="size-3.5" />}
 									</span>
 								)}
 								<span className={cn(!sel && "text-muted-foreground")}>

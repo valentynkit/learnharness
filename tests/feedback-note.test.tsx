@@ -7,9 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FeedbackNote } from "../components/feedback-note.tsx";
-import { AnsweredCard } from "../components/answered-card.tsx";
 import { feedbackLayout, reasoningVisible } from "../src/core/feedback-layout.ts";
-import type { QuestionAnswerData } from "../src/core/question-core.ts";
 
 const quizPart = (id: string, input: Record<string, unknown>, answered: boolean) => ({
 	type: "tool-quiz",
@@ -47,16 +45,7 @@ describe("feedbackLayout", () => {
 		assert.equal([...layout.values()].some(s => s.noteAfter), false);
 	});
 
-	it("opens Why only when the next call has arrived without a note", () => {
-		const layout = feedbackLayout([
-			msg(quizPart("q1", { question: "a" }, true)),
-			msg(quizPart("q2", { question: "b", feedback: "x" }, true)),
-			msg(quizPart("q3", { question: "c" }, true)),
-		]);
-		assert.equal(layout.get("q1")?.openWhyOnMiss, false);
-		assert.equal(layout.get("q2")?.openWhyOnMiss, true);
-		assert.equal(layout.get("q3")?.openWhyOnMiss, false);
-	});
+
 });
 
 describe("reasoning rows", () => {
@@ -68,31 +57,4 @@ describe("reasoning rows", () => {
 	});
 });
 
-describe("AnsweredCard Why fallback", () => {
-	const base: QuestionAnswerData = {
-		kind: "quiz",
-		questionText: "Seed?",
-		options: [{ index: 1, label: "0 -> 1" }, { index: 2, label: "0 -> 0" }],
-		dontKnow: false,
-		answers: [{ index: 2, label: "0 -> 0", value: "b" }],
-		correct: false,
-		correctIndices: [1],
-		explanation: "The empty prefix occurs once.",
-	} as QuestionAnswerData;
 
-	it("opens on a miss with no feedback after it", () => {
-		const html = renderToStaticMarkup(<AnsweredCard answer={base} openWhyOnMiss={true} />);
-		assert.match(html, /The empty prefix occurs once\./);
-	});
-
-	it("stays tucked on a miss while the next call is not known yet or explains it", () => {
-		const html = renderToStaticMarkup(<AnsweredCard answer={base} openWhyOnMiss={false} />);
-		assert.doesNotMatch(html, /The empty prefix occurs once\./);
-	});
-
-	it("stays tucked on a right answer", () => {
-		const right: QuestionAnswerData = { ...base, answers: [{ index: 1, label: "0 -> 1", value: "a" }], correct: true };
-		const html = renderToStaticMarkup(<AnsweredCard answer={right} openWhyOnMiss={true} />);
-		assert.doesNotMatch(html, /The empty prefix occurs once\./);
-	});
-});

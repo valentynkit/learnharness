@@ -16,8 +16,6 @@ interface PartLike {
 export interface FeedbackSlot {
 	/** The next call's note on this answer, rendered under this card. */
 	noteAfter?: string;
-	/** A miss opens its Why only when the next call arrived without a note. */
-	openWhyOnMiss: boolean;
 }
 
 function feedbackOf(input: unknown): string | undefined {
@@ -32,10 +30,7 @@ export function feedbackLayout(messages: ReadonlyArray<{ parts: ReadonlyArray<Pa
 		const next = calls[i + 1];
 		const answered = part.state === "output-available";
 		const note = answered && next ? feedbackOf(next.input) : undefined;
-		layout.set(part.toolCallId as string, {
-			noteAfter: note,
-			openWhyOnMiss: answered && next !== undefined && note === undefined,
-		});
+		layout.set(part.toolCallId as string, { noteAfter: note });
 	});
 	return layout;
 }

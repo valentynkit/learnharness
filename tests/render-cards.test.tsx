@@ -273,7 +273,8 @@ describe("render smoke tests", () => {
 		// Tucked for ALL questions (owner, 2026-10-07): the explanation sits
 		// behind the Why toggle — never center stage.
 		assert.ok(html.includes("tucked-explanation"), "the Why toggle mounts");
-		assert.ok(!html.includes("innermost"), "explanation hidden until opened");
+		// A miss opens its Why (spec 2026-11-28 coherent UX §7a, replacing the 2026-10-07 tuck).
+		assert.ok(html.includes("innermost"), "a miss shows its explanation");
 		// Glyph-shaped SVG marks (owner preference) — pinned via data-mark.
 		assert.ok(html.includes('data-mark="check"') && html.includes('data-mark="x"'));
 	});
@@ -669,21 +670,22 @@ describe("predict vs check rendering", () => {
 		assert.ok(!html.includes(">Quiz<"), "the generic label is retired");
 	});
 
-	it("a prediction answer SHOWS the verdict but TUCKS the explanation behind a toggle", () => {
+	it("a prediction is a guess: neutral verdict, explanation tucked", () => {
 		const qd: QuestionData = { ...quizQD(), questionType: "predict" };
 		const answer = buildAnswer(qd, { values: ["Venus"] }); // wrong on purpose
 		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
 		assert.ok(html.includes("Prediction"), "the eyebrow distinguishes the card");
-		assert.ok(/incorrect|wrong|&times;|✗/i.test(html), "the verdict still shows (owner: predictions are graded)");
+		// A prediction is a guess, never marked wrong (spec 2026-11-28 coherent UX §5.1).
+		assert.ok(html.includes("Your guess") && !/incorrect/i.test(html), "a neutral verdict");
 		assert.ok(!html.includes("Why:"), "the explanation is not center stage");
 		assert.ok(html.includes("tucked-explanation"), "it sits behind the toggle");
 	});
 
-	it("a check answer tucks the explanation like every question (owner, 2026-10-07)", () => {
-		const answer = buildAnswer(quizQD(), { values: ["Venus"] });
-		const html = renderToStaticMarkup(<AnsweredCard answer={answer} />);
-		assert.ok(html.includes("tucked-explanation"), "the prediction tuck is now universal");
-		assert.ok(!html.includes("Why:"), "no inline explanation — behind the toggle");
+	it("a missed check shows its Why; a right one tucks it (spec 2026-11-28 coherent UX §7a)", () => {
+		const missed = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(quizQD(), { values: ["Venus"] })} />);
+		assert.ok(missed.includes("tucked-explanation") && missed.includes("Why:"), "a miss opens it");
+		const right = renderToStaticMarkup(<AnsweredCard answer={buildAnswer(quizQD(), { values: ["Mercury"] })} />);
+		assert.ok(right.includes("tucked-explanation") && !right.includes("Why:"), "a right answer keeps it behind the toggle");
 	});
 
 	it("the reading-thinking channel is LIFTED above the card as its own user-side block", () => {

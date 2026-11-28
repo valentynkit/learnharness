@@ -143,7 +143,8 @@ test("historical source join restores matrices while retaining recorded order, a
 	assert.equal(projection.correct, false);
 	assert.equal(projection.confidence, 70);
 	const html = renderToStaticMarkup(<AnsweredCard answer={answer} input={input} />);
-	assert.deepEqual(tex(html), [a.slice(1,-1), b.slice(1,-1), a.slice(1,-1)]);
+	// The miss opens its Why, so the explanation's math renders too (spec 2026-11-28 coherent UX §7a).
+	assert.deepEqual(tex(html), [a.slice(1,-1), b.slice(1,-1), a.slice(1,-1), a.slice(1,-1)]);
 	assert.match(html, /incorrect/);
 	assert.deepEqual({ answer, input }, before);
 });

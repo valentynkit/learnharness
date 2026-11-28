@@ -1658,7 +1658,7 @@ export function Chat({
 														if (part.state === "output-available") {
 															return (
 																<Fragment key={pi}>
-																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} openWhyOnMiss={slot?.openWhyOnMiss ?? false} />
+																	<AnsweredCard answer={part.output as QuestionAnswerData} input={part.input} />
 																	{slot?.noteAfter ? <FeedbackNote text={slot.noteAfter} /> : null}
 																</Fragment>
 															);
