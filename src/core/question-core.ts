@@ -253,6 +253,25 @@ const predictCheckType = Type.Union([Type.Literal("predict"), Type.Literal("chec
  *  calls BECAUSE they trailed every content field — fields generated
  *  first get dropped least. The order is also the authoring order:
  *  commit to the node and the question's role, then write the question. */
+/** The feedback ladder's fields (learning spec 2026-11-28): a note on his
+ *  PREVIOUS answer and the rung it came from. Teach tools only; the probe
+ *  has no ladder. They follow the required pair and precede the new question. */
+export const feedbackProps = {
+	feedback: Type.Optional(
+		Type.String({
+			description:
+				"About his PREVIOUS answer only. Length by the ladder in your instructions: empty or one line when it was clean; " +
+				"2 to 3 lines when right but shaky; 1 to 2 lines naming the wrong model on a first miss. " +
+				"Teaching for the next step goes in prose, not here.",
+		}),
+	),
+	rung: Type.Optional(
+		Type.Union([0, 1, 2, 3, 4].map(n => Type.Literal(n)), {
+			description: "The ladder rung you used for his previous answer.",
+		}),
+	),
+};
+
 export const quizInputObject = Type.Object({
 	type: predictCheckType,
 	nodeId: Type.String({
@@ -264,6 +283,7 @@ export const quizInputObject = Type.Object({
 			"one node for as many turns as the understanding needs — one reasoning step at a time, never rush forward. " +
 			"For off-map checks use ask_user_question.",
 	}),
+	...feedbackProps,
 	...quizInputBase.properties,
 });
 
@@ -284,6 +304,7 @@ export const probeQuizInputSchema = quizInputBase;
  *  key). The PROBE quiz parses against the bare base — probe calls carry
  *  no type. */
 export const quizDisplayInputSchema = Type.Object({
+	...feedbackProps,
 	...quizInputBase.properties,
 	type: Type.Optional(Type.String()),
 });
@@ -334,6 +355,7 @@ export const explainInputObject = Type.Object({
 			"one node for as many turns as the understanding needs — one reasoning step at a time, never rush forward. " +
 			"For off-map checks use ask_user_question.",
 	}),
+	...feedbackProps,
 	...explainInputBase.properties,
 });
 
@@ -343,6 +365,7 @@ export const explainInputObject = Type.Object({
  *  checks (the standing default). nodeId stays stripped (unknown key).
  *  The PROBE recall parses against the bare base. */
 export const explainDisplayInputSchema = Type.Object({
+	...feedbackProps,
 	...explainInputBase.properties,
 	type: Type.Optional(Type.String()),
 });
