@@ -1,3 +1,4 @@
+import { ReviewNote } from "@/components/review-note";
 import { reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
 
 const GIST_CUT = 90;
@@ -12,10 +13,13 @@ export function FlashCardLine({ output }: { output: unknown }) {
 	const d = output as FlashResultDetails | undefined;
 	if (!d?.answer) return null;
 	return (
-		<div data-testid="flash-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
-			<span className={d.answer.correct ? "text-emerald-500" : "text-destructive"}>{d.answer.correct ? "✓" : "✗"}</span>
-			<span className="min-w-0 truncate">{cut(d.item.gist)}</span>
-			<span className="shrink-0 text-foreground">{d.answer.title}</span>
+		<div>
+			<div data-testid="flash-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
+				<span className={d.answer.correct ? "text-emerald-500" : "text-destructive"}>{d.answer.correct ? "✓" : "✗"}</span>
+				<span className="min-w-0 truncate">{cut(d.item.gist)}</span>
+				<span className="shrink-0 text-foreground">{d.answer.title}</span>
+			</div>
+			{d.answer.correct && <div className="pl-4"><ReviewNote note={d.note} /></div>}
 		</div>
 	);
 }
@@ -50,10 +54,13 @@ export function ConceptCardLine({ output }: { output: unknown }) {
 	const g = d.graded;
 	const good = g && (g.outcome === "solved" || g.outcome === "solved_with_hints");
 	return (
-		<div data-testid="concept-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
-			<span className={good ? "text-emerald-500" : g ? "text-destructive" : undefined}>{good ? "✓" : g ? "✗" : "…"}</span>
-			<span className="min-w-0 truncate">{cut(d.pose.probe)}</span>
-			<span className="shrink-0 text-foreground">{g ? g.title : "ungraded"}</span>
+		<div>
+			<div data-testid="concept-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
+				<span className={good ? "text-emerald-500" : g ? "text-destructive" : undefined}>{good ? "✓" : g ? "✗" : "…"}</span>
+				<span className="min-w-0 truncate">{cut(d.pose.probe)}</span>
+				<span className="shrink-0 text-foreground">{g ? g.title : "ungraded"}</span>
+			</div>
+			{good && <div className="pl-4"><ReviewNote note={d.note} /></div>}
 		</div>
 	);
 }

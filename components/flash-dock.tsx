@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ReviewNote } from "@/components/review-note";
 import { cn } from "@/lib/utils";
 import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, handoffOf, isTypingSurface, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
@@ -374,6 +375,8 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 	const [note, setNote] = useState("");
 	const [flagged, setFlagged] = useState(!!details.flagged);
 	const [error, setError] = useState("");
+	const [noteOpen, setNoteOpen] = useState(false);
+	const hasNote = !!answer?.correct && !!details.note;
 	const hideExplain = !!answer?.fade && !!answer?.correct;
 	const miss = !!answer && !answer.correct;
 	const handoff = !!review && !!today && handoffOf(today, conceptsEnabled) !== null;
@@ -392,8 +395,8 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 		setNoting(false);
 	};
 
-	const fns = useRef({ onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan });
-	fns.current = { onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan };
+	const fns = useRef({ onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote });
+	fns.current = { onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote };
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
@@ -404,6 +407,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 			else if (e.key === "s" && f.miss) f.onAsk("similar");
 			else if (e.key === "c") f.onAsk("code");
 			else if (e.key === "b") setNoting(true);
+			else if (e.key === "n" && f.hasNote) setNoteOpen((v) => !v);
 			else if (e.key === "q") f.onEnd();
 			else return;
 			e.preventDefault();
@@ -430,6 +434,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 				</p>
 			)}
 			<p className={label}>{answer.title}</p>
+			{hasNote && <ReviewNote note={details.note} open={noteOpen} onToggle={() => setNoteOpen((v) => !v)} />}
 			{noting && (
 				<input
 					autoFocus
@@ -454,6 +459,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 				{miss && <span><span className={keyChip}>s</span> similar</span>}
 				<span><span className={keyChip}>c</span> code</span>
 				<span><span className={keyChip}>b</span> {flagged ? "flagged" : "flag"}</span>
+				{hasNote && <span><span className={keyChip}>n</span> note</span>}
 				{!handoff && <span><span className={keyChip}>q</span> stop</span>}
 			</div>
 		</div>
