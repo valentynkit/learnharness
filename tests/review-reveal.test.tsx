@@ -57,3 +57,20 @@ describe("ReviewReveal", () => {
 		assert.doesNotMatch(html, /base case, induction/);
 	});
 });
+
+describe("header counts and line colors", async () => {
+	const { countText } = await import("../components/review-progress.tsx");
+	const { FlashCardLine } = await import("../components/flash-card-line.tsx");
+	const deck = (done: number, plan: number, state: string) => ({ done, plan, state }) as never;
+
+	it("reads 'set done' past the plan, never X of P", () => {
+		assert.equal(countText(deck(3, 10, "in_plan")), "3 of 10 in today's set");
+		assert.equal(countText(deck(10, 8, "plan_done")), "10 · set done");
+		assert.equal(countText(deck(10, 8, "done")), "10 · set done");
+	});
+
+	it("colors a transcript tick by its rating", () => {
+		const html = renderToStaticMarkup(<FlashCardLine output={{ item, answer: answer(true), picks: [2], dontKnow: false, conf: 90, secs: 3 }} />);
+		assert.match(html, /var\(--rate-good\)/);
+	});
+});

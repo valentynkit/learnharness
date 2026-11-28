@@ -13,6 +13,11 @@ const CONCEPTS_OFF = "Concept cards · off";
 
 type DeckName = "problems" | "concepts";
 
+/** In plan: "3 of 10 in today's set"; past it: "10 · set done" (never "10 of 8"). */
+export function countText(d: DeckBlock): string {
+	return d.state === "in_plan" ? `${d.done} of ${d.plan} in today's set` : `${d.done} · set done`;
+}
+
 function Bar({ deck }: { deck: DeckBlock }) {
 	const cells = Math.max(1, Math.min(deck.plan, MAX_CELLS));
 	const filled = deck.plan > MAX_CELLS ? Math.round((Math.min(deck.done, deck.plan) / deck.plan) * cells) : Math.min(deck.done, cells);
@@ -103,13 +108,11 @@ export function ReviewProgress({
 			<span className="flex min-w-0 items-center gap-2" title={title}>
 				<span className="text-foreground">{NAME[deck]}</span>{" "}
 				<Bar deck={cur} />{" "}
-				<span className="tabular-nums">
-					{cur.done} of {cur.plan} in today's set
-				</span>{" "}
+				<span className="tabular-nums">{countText(cur)}</span>{" "}
 				<span>· {tail}</span>{" "}
 			</span>
 			<span className="shrink-0 opacity-60">
-				{otherOff ? CONCEPTS_OFF : `${NAME[other]} ${today[other].done} of ${today[other].plan}`}
+				{otherOff ? CONCEPTS_OFF : `${NAME[other]} ${today[other].state === "in_plan" ? `${today[other].done} of ${today[other].plan}` : `${today[other].done} · set done`}`}
 			</span>
 		</div>
 	);

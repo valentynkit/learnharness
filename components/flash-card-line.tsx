@@ -1,5 +1,5 @@
 import { ReviewNote } from "@/components/review-note";
-import { reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
+import { ratingMeta, reviewEndLines, type ConceptResultDetails, type FlashResultDetails, type ReviewSummary } from "@/src/core";
 
 const GIST_CUT = 90;
 
@@ -15,7 +15,7 @@ export function FlashCardLine({ output }: { output: unknown }) {
 	return (
 		<div>
 			<div data-testid="flash-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
-				<span className={d.answer.correct ? "text-emerald-500" : "text-destructive"}>{d.answer.correct ? "✓" : "✗"}</span>
+				<span style={{ color: `var(--rate-${ratingMeta(d.answer.rating).tone === "none" ? (d.answer.correct ? "good" : "again") : ratingMeta(d.answer.rating).tone})` }}>{d.answer.correct ? "✓" : "✗"}</span>
 				<span className="min-w-0 truncate">{cut(d.item.gist)}</span>
 				<span className="shrink-0 text-foreground">{d.answer.title}</span>
 			</div>
@@ -56,7 +56,7 @@ export function ConceptCardLine({ output }: { output: unknown }) {
 	return (
 		<div>
 			<div data-testid="concept-card-line" className="flex items-baseline gap-2 font-ui text-xs text-muted-foreground">
-				<span className={good ? "text-emerald-500" : g ? "text-destructive" : undefined}>{good ? "✓" : g ? "✗" : "…"}</span>
+				<span style={g ? { color: `var(--rate-${ratingMeta(g.rating).tone === "none" ? (good ? "good" : "again") : ratingMeta(g.rating).tone})` } : undefined}>{good ? "✓" : g ? "✗" : "…"}</span>
 				<span className="min-w-0 truncate">{cut(d.pose.probe)}</span>
 				<span className="shrink-0 text-foreground">{g ? g.title : "ungraded"}</span>
 			</div>

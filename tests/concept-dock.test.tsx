@@ -94,11 +94,11 @@ test("reveal shows the target line, feedback and rating; a wrong answer at 80+ i
 	const ok = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded() } }));
 	try {
 		const t = ok.host.textContent!;
-		for (const part of ["Key: shrink the smaller side", "Right: the smaller wall", "Good", "Full key"]) assert.match(t, new RegExp(part));
+		for (const part of ["Asked about", "shrink the smaller side", "What to add", "Right: the smaller wall", "Good", "Whole idea"]) assert.match(t, new RegExp(part));
 		assert.doesNotMatch(t, /confident error/);
 	} finally { await ok.done(); }
 	const miss = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded({ conf: 90 }, { outcome: "wrong", rating: 1 }) } }));
-	try { assert.match(miss.host.textContent!, /Again · confident error · you said 90/); } finally { await miss.done(); }
+	try { assert.match(miss.host.textContent!, /Again.*confident error · you were 90% sure/); } finally { await miss.done(); }
 });
 
 test("a failed grade shows grader unavailable and r retries once", async () => {

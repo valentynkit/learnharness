@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ReviewReveal } from "@/components/review-reveal";
 import { cn } from "@/lib/utils";
 import {
 	CONFIDENCE_STOPS,
 	DEFAULT_CONFIDENCE_INDEX,
 	PAUSE_AFTER_FAILURES,
-	RATING_NAMES,
+	conceptReveal,
 	conceptsHandoffOf,
-	isConfidentError,
 	isTypingSurface,
 	type ConceptPose,
 	type ConceptResultDetails,
@@ -249,23 +249,10 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 			</div>
 		);
 	}
-	const confident = isConfidentError(details);
+	const conceptModel = conceptReveal(details);
 	return (
 		<div data-testid="concept-reveal" className="flex flex-col gap-2 px-4 py-3">
-			<p className="font-prose text-sm italic text-muted-foreground">{details.surrendered ? "No idea" : `You said: ${details.answer}`}</p>
-			<p data-testid="concept-target" className="font-prose text-sm">Key: {g.target}</p>
-			{g.key !== g.target && (
-				<details className="font-prose text-sm text-muted-foreground">
-					<summary className="cursor-pointer font-ui text-xs">Full key</summary>
-					{g.key}
-				</details>
-			)}
-			{g.feedback && <p data-testid="concept-feedback" className="font-prose text-sm">{g.feedback}</p>}
-			<p data-testid="concept-rating" className={cn("font-ui text-sm", confident && "text-destructive")}>
-				{RATING_NAMES[g.rating] ?? `Rating ${g.rating}`}
-				{confident ? ` · confident error · you said ${details.conf}` : ""}
-			</p>
-			<p className={label}>{g.title}</p>
+			{conceptModel && <ReviewReveal model={conceptModel} />}
 			{noting && (
 				<input
 					autoFocus

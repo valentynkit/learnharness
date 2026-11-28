@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ReviewNote } from "@/components/review-note";
+import { ReviewReveal } from "@/components/review-reveal";
 import { cn } from "@/lib/utils";
-import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, handoffOf, isTypingSurface, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
+import { CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, flashReveal, handoffOf, isTypingSurface, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
 import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
@@ -417,24 +417,10 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 	}, []);
 
 	if (!answer) return null;
-	const picked = details.dontKnow ? "Don't know" : item.options.filter((o) => details.picks.includes(o.n)).map((o) => o.text).join("; ");
+	const revealModel = flashReveal(details);
 	return (
 		<div data-testid="flash-reveal" className="flex flex-col gap-2 px-4 py-3">
-			<div className="flex items-baseline gap-2">
-				<span className={cn("text-base font-semibold", answer.correct ? "text-emerald-500" : "text-destructive")}>{answer.correct ? "✓" : "✗"}</span>
-				{picked && <span className="font-prose text-sm text-muted-foreground">You: {picked}</span>}
-			</div>
-			<p className="font-prose text-sm">Key: {answer.key.join("; ")}</p>
-			{miss && answer.rebuttal && <p className="font-prose text-sm text-muted-foreground">{answer.rebuttal}</p>}
-			<p className="font-prose text-sm">{answer.why}</p>
-			{details.said && (
-				<p className="font-prose text-sm italic text-muted-foreground">
-					You said: {details.said}
-					{details.recall ? ` (${details.recall}${details.recallWhy ? `: ${details.recallWhy}` : ""})` : ""}
-				</p>
-			)}
-			<p className={label}>{answer.title}</p>
-			{hasNote && <ReviewNote note={details.note} open={noteOpen} onToggle={() => setNoteOpen((v) => !v)} />}
+			{revealModel && <ReviewReveal model={revealModel} noteOpen={noteOpen} onToggleNote={() => setNoteOpen((v) => !v)} />}
 			{noting && (
 				<input
 					autoFocus
