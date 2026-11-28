@@ -38,6 +38,18 @@ export type KeyAction =
 	| "open-settings"
 	| "toggle-user-thinking"
 	| "toggle-why"
+	| "review-next"
+	| "review-explain"
+	| "review-similar"
+	| "review-code"
+	| "review-flag"
+	| "review-note"
+	| "review-switch"
+	| "review-more"
+	| "review-stop"
+	| "review-dont-know"
+	| "review-show-options"
+	| "review-hint"
 	| "open-review";
 
 /** Where the cheat sheet groups an action (display only — dispatch is
@@ -90,6 +102,19 @@ export const KEYBOARD_ACTIONS: readonly KeyActionDef[] = [
 	{ id: "question-prev-row", label: "Question · previous row", scope: "chat", binding: "arrowup", displayOnly: true },
 	{ id: "question-pick-row", label: "Question · pick row", scope: "chat", binding: "space", displayOnly: true },
 	{ id: "question-submit", label: "Question · submit", scope: "chat", binding: "enter", displayOnly: true },
+	// The Review docks' keys (spec 2026-11-28 coherent UX §5.4): display-only, the docks own them.
+	{ id: "review-next", label: "Review · next card", scope: "chat", binding: "enter", displayOnly: true },
+	{ id: "review-explain", label: "Review · explain", scope: "chat", binding: "e", displayOnly: true },
+	{ id: "review-similar", label: "Review · similar problem (on a miss)", scope: "chat", binding: "s", displayOnly: true },
+	{ id: "review-code", label: "Review · the code", scope: "chat", binding: "c", displayOnly: true },
+	{ id: "review-flag", label: "Review · flag the card", scope: "chat", binding: "b", displayOnly: true },
+	{ id: "review-note", label: "Review · open the note", scope: "chat", binding: "n", displayOnly: true },
+	{ id: "review-switch", label: "Review · switch deck", scope: "chat", binding: "d", displayOnly: true },
+	{ id: "review-more", label: "Review · more cards past the set", scope: "chat", binding: "k", displayOnly: true },
+	{ id: "review-stop", label: "Review · stop for now", scope: "chat", binding: "q", displayOnly: true },
+	{ id: "review-dont-know", label: "Review · Don't know", scope: "chat", binding: "0", displayOnly: true },
+	{ id: "review-show-options", label: "Review · show options (concept cards)", scope: "chat", binding: "o", displayOnly: true },
+	{ id: "review-hint", label: "Review · hint (concept cards)", scope: "chat", binding: "alt+h", displayOnly: true },
 ];
 
 const STORAGE_KEY = "lh:keymap";
@@ -236,4 +261,19 @@ export function formatBinding(binding: string): string {
 	}
 	const keyGlyph = KEY_GLYPH[key] ?? key.toUpperCase();
 	return glyphs.join("") + keyGlyph;
+}
+
+const DOC_KEY: Record<string, string> = { arrowdown: "↓", arrowup: "↑", arrowleft: "←", arrowright: "→", enter: "Enter", tab: "Tab", space: "Space", escape: "Esc" };
+
+/** A binding as docs/keyboard.md writes it: "mod+shift+f" → "Mod+Shift+F". */
+export function docBinding(binding: string): string {
+	const parts = binding.split("+");
+	const key = parts.pop()!;
+	const mods = parts.map((p) => (p === "mod" ? "Mod" : p === "alt" ? "Alt" : p === "shift" ? "Shift" : p));
+	return [...mods, DOC_KEY[key] ?? (key.length === 1 ? key.toUpperCase() : key[0]!.toUpperCase() + key.slice(1))].join("+");
+}
+
+/** The docs/keyboard.md table: every registry action, in registry order (spec 2026-11-28 coherent UX §5.7). */
+export function keyboardTable(): string {
+	return ["| Action | Binding |", "|---|---|", ...KEYBOARD_ACTIONS.map((a) => `| ${a.label} | ${docBinding(a.binding)} |`)].join("\n");
 }

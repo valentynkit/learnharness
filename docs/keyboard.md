@@ -6,6 +6,8 @@ Press **?** outside a text field for the in-app cheat sheet.
 
 ## Default key map
 
+<!-- Generated from src/core/keyboard.ts: keyboardTable(); tests/keyboard-doc.test.ts keeps them equal. -->
+<!-- keys:start -->
 | Action | Binding |
 |---|---|
 | Toggle dictation | Mod+D |
@@ -15,11 +17,31 @@ Press **?** outside a text field for the in-app cheat sheet.
 | Toggle sessions sidebar | Mod+B |
 | Search sessions | Mod+Shift+F |
 | Graph view | Mod+G |
+| Open today's Review | Mod+Shift+R |
 | New session | Mod+N |
-| Rename current session | F2 |
-| Toggle all your thinking in the session | Mod+T |
-| Find in session / search graph or chains view | Mod+F |
+| Rename session | F2 |
+| Toggle all your thinking | Mod+T |
+| Toggle the latest Why | W |
+| Find | Mod+F |
 | Shortcut cheat sheet | ? |
+| Question · focus thinking ↔ rows | Tab |
+| Question · next row | ↓ |
+| Question · previous row | ↑ |
+| Question · pick row | Space |
+| Question · submit | Enter |
+| Review · next card | Enter |
+| Review · explain | E |
+| Review · similar problem (on a miss) | S |
+| Review · the code | C |
+| Review · flag the card | B |
+| Review · open the note | N |
+| Review · switch deck | D |
+| Review · more cards past the set | K |
+| Review · stop for now | Q |
+| Review · Don't know | 0 |
+| Review · show options (concept cards) | O |
+| Review · hint (concept cards) | Alt+H |
+<!-- keys:end -->
 
 Surface-specific actions require their surface to be mounted. Bare shortcuts
 such as **?** and **F2** do not fire while typing; modifier shortcuts still do.
