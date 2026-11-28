@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { differingPoints, eligibleEvents, tally, verdict, type ReviewEvent } from "../scripts/concept-flip-check.ts";
+import { differingPoints, eligibleEvents, point0ByModel, tally, verdict, type ReviewEvent } from "../scripts/concept-flip-check.ts";
 
 const rev = (t: string, over: Partial<ReviewEvent> = {}): ReviewEvent => ({
 	kind: "review", t, concept: "c.a", iid: `i-${t}`, answer: "x", grader: "app:sonnet:g5", points: [{ point: "p", hit: true }], ...over,
@@ -47,4 +47,16 @@ test("tally leaves failed reruns out of the denominator and counts them", () => 
 		{ format: "explain", stored: [true], runs: [[true], [true]] },
 	]);
 	assert.deepEqual(t, { compared: 4, differing: 1, failedRuns: 3, totalRuns: 6 });
+});
+
+test("a predict point 0 the model decided is compared; a script-decided one is not", () => {
+	assert.deepEqual(differingPoints("predict", [true, true], [false, true], true), { compared: 2, differing: [0] });
+	assert.deepEqual(differingPoints("predict", [true, true], [false, true]), { compared: 1, differing: [] });
+	assert.equal(point0ByModel([{ point: "3", hit: true, note: "model: n" }]), true);
+	assert.equal(point0ByModel([{ point: "3", hit: true, note: "n" }]), false);
+	assert.equal(tally([{ format: "predict", stored: [true, true], runs: [[false, true]], point0Model: true }]).differing, 1);
+});
+
+test("eligibleEvents keeps a +m0 review", () => {
+	assert.equal(eligibleEvents([rev("2026-11-28T10:00:00+02:00", { grader: "app:sonnet:g5+m0" })], 5).length, 1);
 });

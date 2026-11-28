@@ -38,23 +38,29 @@ describe("scriptExact", () => {
 		assert.equal(scriptExact(predict, "-1"), false);
 		assert.equal(scriptExact(predict, "1.5"), false);
 	});
-	it("normalises case, whitespace, backticks and quotes", () => {
-		const p = { ...base, format: "predict" as const, exact: "`n  (n-1)/2`" };
-		assert.equal(scriptExact(p, 'It is "N (N-1)/2" total'), true);
-	});
-	it("accepts the same value written differently", () => {
+	it("a multi-token exact is undecided, never a script yes", () => {
 		const pr = (exact: string) => ({ ...base, format: "predict" as const, exact });
-		assert.equal(scriptExact(pr("[5,4,2]"), "[5, 4, 2]"), true);
-		assert.equal(scriptExact(pr("65, 90, 97, 122, 58"), "65 90 97 122 58"), true);
-		assert.equal(scriptExact(pr("-1, 6, 1"), "-1 6 1"), true);
-		assert.equal(scriptExact(pr("2, 3"), "it prints 2 3"), true);
-		assert.equal(scriptExact(pr("3 3, 2 2"), "3 3 2 2"), true);
-		assert.equal(scriptExact(pr("it doesn't compile"), "does not compile"), true);
-		assert.equal(scriptExact(pr("doesn't compile"), "it does not compile"), true);
+		assert.equal(scriptExact(pr("n  (n-1)/2"), 'It is "N (N-1)/2" total'), null);
+		assert.equal(scriptExact(pr("O(n)"), "O(n^2)"), null);
+		assert.equal(scriptExact(pr("O(n)"), "O(n log n)"), null);
+		assert.equal(scriptExact(pr("[1]"), "[1,2]"), null);
+		assert.equal(scriptExact(pr("(1, 2)"), "(1, 2, 3)"), null);
+		assert.equal(scriptExact(pr("[5,4,2]"), "[5, 4, 2]"), null);
+		assert.equal(scriptExact(pr("65, 90, 97, 122, 58"), "65 90 97 122 58"), null);
+		assert.equal(scriptExact(pr("it doesn't compile"), "does not compile"), null);
+	});
+	it("a single-token exact is whole-token and case-blind", () => {
+		const pr = (exact: string) => ({ ...base, format: "predict" as const, exact });
+		assert.equal(scriptExact(pr("1"), "1,000"), false);
+		assert.equal(scriptExact(pr("1"), "1,5"), false);
+		assert.equal(scriptExact(pr("1,000"), "it is 1,000."), true);
+		assert.equal(scriptExact(pr("1.5"), "1.5"), true);
+		assert.equal(scriptExact(pr("-1"), "-1"), true);
+		assert.equal(scriptExact(pr("-1"), "1"), false);
 		assert.equal(scriptExact(pr("two"), "2"), true);
 		assert.equal(scriptExact(pr("2"), "Two"), true);
-		assert.equal(scriptExact(pr("[5,4,2]"), "[5, 4, 3]"), false);
-		assert.equal(scriptExact(pr("-1, 6, 1"), "1 6 1"), false);
+		assert.equal(scriptExact(pr("panics"), "It PANICS."), true);
+		assert.equal(scriptExact(pr("true"), "false"), false);
 	});
 	it("pick compares the chosen option", () => {
 		const pick = { ...base, format: "pick" as const, exact: "O(n^2)", options: ["O(n)", "O(n^2)", "O(1)"] };

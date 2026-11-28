@@ -252,6 +252,37 @@ describe("/api/concepts", () => {
 		assert.match(argv().filter((l) => l.startsWith("grade a.one")).at(-1)!, /--outcome solved .*"point":"3","hit":true/);
 	});
 
+	it("marks a model-decided point 0 with model: and +m0 only when the script said no and the model yes", async () => {
+		const list = item("a.one-7", { format: "predict", exact: "[5,4,2]", required: ["[5,4,2]", "reason"], give: ["the list", "why"], code: "print(x)" });
+		hits = [true, true];
+		const u = await start(list);
+		await answer(u.id, u.first.toolCallId, { answer: "[5, 4, 2] because of the order" });
+		let line = gradeLine();
+		assert.match(line, /--outcome solved /);
+		assert.match(line, /"point":"\[5,4,2\]","hit":true,"note":"model: n"/);
+		assert.match(line, /--grader app:sonnet:g5 /);
+		const w = await start(PREDICT);
+		await answer(w.id, w.first.toolCallId, { answer: "It prints the minimum value" });
+		line = argv().filter((l) => l.startsWith("grade a.one")).at(-1)!;
+		assert.match(line, /--grader app:sonnet:g5\+m0 /);
+		assert.match(line, /"point":"3","hit":true,"note":"model: n"/);
+		const y = await start(PREDICT);
+		await answer(y.id, y.first.toolCallId, { answer: "3 because min" });
+		line = argv().filter((l) => l.startsWith("grade a.one")).at(-1)!;
+		assert.match(line, /--grader app:sonnet:g5 /);
+		assert.match(line, /"point":"3","hit":true,"note":"n"/);
+	});
+
+	it("a multi-token exact the model rejects is a miss", async () => {
+		const list = item("a.one-8", { format: "predict", exact: "O(n)", required: ["O(n)"], give: ["the cost"], code: "f()" });
+		hits = [false];
+		const { id, first } = await start(list);
+		await answer(id, first.toolCallId, { answer: "O(n^2)" });
+		assert.equal(calls.grade, 1);
+		assert.match(gradeLine(), /--outcome wrong .*"hit":false,"note":"model: n"/);
+		assert.ok(!/\+m0/.test(gradeLine()));
+	});
+
 	it("predict exact wrong and reason wrong is wrong", async () => {
 		hits = [false, false];
 		missClass = "cue";

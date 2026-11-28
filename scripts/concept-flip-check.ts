@@ -22,7 +22,7 @@ export interface ReviewEvent {
 	iid?: string;
 	answer?: string;
 	grader?: string;
-	points?: { point: string; hit: boolean }[];
+	points?: { point: string; hit: boolean; note?: string }[];
 	review_t?: string;
 }
 
@@ -32,14 +32,17 @@ export const FLIP_LIMIT_PCT = 10;
 export function eligibleEvents(events: ReviewEvent[], n: number): ReviewEvent[] {
 	const voided = new Set(events.filter((e) => e.kind === "review-void").map((e) => `${e.concept}|${e.review_t}`));
 	return events
-		.filter((e) => e.kind === "review" && e.iid && Array.isArray(e.points) && e.points.length > 0 && typeof e.answer === "string" && e.grader === `app:sonnet:${GRADE_ITEM_PROMPT_VERSION}` && !voided.has(`${e.concept}|${e.t}`))
+		.filter((e) => e.kind === "review" && e.iid && Array.isArray(e.points) && e.points.length > 0 && typeof e.answer === "string" && (e.grader === `app:sonnet:${GRADE_ITEM_PROMPT_VERSION}` || e.grader === `app:sonnet:${GRADE_ITEM_PROMPT_VERSION}+m0`) && !voided.has(`${e.concept}|${e.t}`))
 		.sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
 		.slice(0, n);
 }
 
-/** Indices of model-decided points whose hit differs; a predict item's point 0 is script-decided. */
-export function differingPoints(format: string, stored: boolean[], run: boolean[]): { compared: number; differing: number[] } {
-	const from = format === "predict" ? 1 : 0;
+/** True when the stored point 0 was decided by the model (its note starts with `model:`). */
+export const point0ByModel = (points: ReviewEvent["points"]): boolean => !!points?.[0]?.note?.startsWith("model:");
+
+/** Indices of model-decided points whose hit differs; a predict item's point 0 is script-decided unless the stored note says the model decided it. */
+export function differingPoints(format: string, stored: boolean[], run: boolean[], point0Model = false): { compared: number; differing: number[] } {
+	const from = format === "predict" && !point0Model ? 1 : 0;
 	const differing: number[] = [];
 	let compared = 0;
 	for (let i = from; i < stored.length; i++) {
@@ -50,7 +53,7 @@ export function differingPoints(format: string, stored: boolean[], run: boolean[
 }
 
 /** Differences over the reruns that came back; a rerun with no grade (null) is counted apart and not in `compared`. */
-export function tally(items: { format: string; stored: boolean[]; runs: (boolean[] | null)[] }[]): { compared: number; differing: number; failedRuns: number; totalRuns: number } {
+export function tally(items: { format: string; stored: boolean[]; runs: (boolean[] | null)[]; point0Model?: boolean }[]): { compared: number; differing: number; failedRuns: number; totalRuns: number } {
 	let compared = 0;
 	let differing = 0;
 	let failedRuns = 0;
@@ -62,7 +65,7 @@ export function tally(items: { format: string; stored: boolean[]; runs: (boolean
 				failedRuns++;
 				continue;
 			}
-			const d = differingPoints(it.format, it.stored, run);
+			const d = differingPoints(it.format, it.stored, run, it.point0Model);
 			compared += d.compared;
 			differing += d.differing.length;
 		}
@@ -117,9 +120,10 @@ async function main(): Promise<number> {
 			const g = await gradeItem(engine, { item, key: c.key, traps, answer: e.answer! });
 			runs.push(g ? g.points.map((p) => p.hit) : null);
 		}
-		done.push({ format: item.format, stored, runs });
+		const point0Model = point0ByModel(e.points);
+		done.push({ format: item.format, stored, runs, point0Model });
 		const fmt = (h: boolean[] | null) => (h ? h.map((x) => (x ? "1" : "0")).join("") : "failed");
-		const diffs = new Set(runs.flatMap((h) => (h ? differingPoints(item.format, stored, h).differing : [])));
+		const diffs = new Set(runs.flatMap((h) => (h ? differingPoints(item.format, stored, h, point0Model).differing : [])));
 		console.log(`${e.iid}\tstored ${fmt(stored)}\trun1 ${fmt(runs[0]!)}\trun2 ${fmt(runs[1]!)}\tdiffering ${[...diffs].join(",") || "-"}`);
 	}
 	const { compared, differing, failedRuns, totalRuns } = tally(done);

@@ -276,10 +276,11 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 		// Options he asked to see turn an open item into a pick: right is solved with hints.
 		const shown = item.format !== "pick" && !!d.pose.options;
 		const scripted = shown || item.format === "pick" || item.format === "predict";
-		let exactOk = scripted ? scriptExact(shown ? { ...item, format: "pick" } : item, d.answer) : null;
+		const script = scripted ? scriptExact(shown ? { ...item, format: "pick" } : item, d.answer) : null;
+		let exactOk: boolean | null = script;
 		let trap: string | null = null;
 		let cls: string | null = null;
-		const scriptOnly = shown || item.format === "pick" || (item.format === "predict" && item.required.length <= 1 && !!exactOk);
+		const scriptOnly = shown || item.format === "pick" || (item.format === "predict" && item.required.length <= 1 && script === true);
 		if (scriptOnly) {
 			points = item.required.map((point) => ({ point, hit: !!exactOk, note: "" }));
 			grader = SCRIPT_GRADER;
@@ -293,10 +294,12 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 			trap = g.trap;
 			cls = g.missClass;
 			feedback = g.feedback;
-			// The script's yes stands; when it says no, the model decides the exact value.
-			if (item.format === "predict" && points[0]) {
-				exactOk = !!exactOk || points[0].hit;
-				points[0] = { ...points[0], hit: exactOk };
+			// The script's yes stands; when it says no or is undecided, the model decides the exact value, and the record says so.
+			if (item.format === "predict" && points[0] && script === true) points[0] = { ...points[0], hit: true };
+			else if (item.format === "predict" && points[0]) {
+				exactOk = points[0].hit;
+				points[0] = { ...points[0], note: `model:${points[0].note ? ` ${points[0].note}` : ""}` };
+				if (script === false && exactOk) grader = `${CONCEPT_GRADER}+m0`;
 			}
 		}
 		outcome = shown ? (exactOk ? "solved_with_hints" : "wrong") : outcomeOf(item, points, trap, exactOk);

@@ -67,7 +67,7 @@ const CONTRACTIONS: [RegExp, string][] = [
 const normalise = (s: string) => {
 	let t = s.toLowerCase().replace(/[\u2018\u2019]/g, "'");
 	for (const [re, to] of CONTRACTIONS) t = t.replace(re, to);
-	t = t.replace(/[[\](){}`"]|'(?![a-z])|(?<![a-z])'/g, " ").replace(/,/g, " ");
+	t = t.replace(/[[\](){}`"]|'(?![a-z])|(?<![a-z])'/g, " ").replace(/(?<!\d),|,(?!\d)/g, " ");
 	return t
 		.split(/\s+/)
 		.filter((w) => w && w !== "it" && w !== "the")
@@ -78,20 +78,21 @@ const normalise = (s: string) => {
 		.join(" ");
 };
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** pick: the chosen option text equals `exact`. predict: `exact` appears in the answer as a whole token run. */
-export function scriptExact(item: Item, answer: string): boolean {
+/**
+ * pick: the chosen option text equals `exact`. predict: decided only when the normalised `exact` is one token (a number, digits joined by a comma or dot staying one token, or one word):
+ * then true when the answer holds that token whole, false when not. A multi-token exact (a list, anything bracketed, O(...), a phrase) is undecided: null.
+ */
+export function scriptExact(item: Item, answer: string): boolean | null {
 	if (item.exact === null) return false;
 	const want = normalise(item.exact);
 	const got = normalise(answer);
 	if (!want) return false;
 	if (item.format === "pick") return got === want;
-	const re = new RegExp(`(?<![a-z0-9_.-])${escapeRe(want).replace(/ /g, "\\s+")}(?![a-z0-9_]|\\.\\d)`);
-	return re.test(got);
+	if (want.includes(" ") || /[[\](){}]/.test(item.exact)) return null;
+	return got.split(" ").some((w) => w.replace(/[.!?;:]+$/, "") === want);
 }
 
-/** exactOk is the script's verdict on the exact part (pick, predict); null for model formats. */
+/** exactOk is the verdict on the exact part (pick, predict): the script's, or the model's point 0 when the script did not decide yes; null for model formats. */
 export function outcomeOf(item: Item, points: PointGrade[], trap: string | null, exactOk: boolean | null): ItemOutcome {
 	if (item.format === "pick" || (item.format === "predict" && item.required.length <= 1)) {
 		return exactOk && !trap ? "solved" : "wrong";
