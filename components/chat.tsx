@@ -22,7 +22,7 @@ import { LiveToolCard } from "@/components/artifacts/live-tool-card";
 import { Separator } from "@/components/ui/separator";
 import { AnsweredCard } from "@/components/answered-card";
 import { FeedbackNote } from "@/components/feedback-note";
-import { GLOSSARY, MODE, feedbackLayout, learnEndViewId, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible } from "@/src/core";
+import { GLOSSARY, MODE, feedbackLayout, learnEndViewId, quizEndsByCall, quizHeaderLabel, quizProgress, reasoningVisible, resumeOf } from "@/src/core";
 import { EndMarker, Notice } from "@/components/kit";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { artifactRenderers } from "@/components/artifacts";
@@ -64,7 +64,7 @@ import { SessionMessageNavigation } from "@/components/session-navigation";
 import { PracticeDock } from "@/components/practice-dock";
 import { FlashDock } from "@/components/flash-dock";
 import { ConceptDock } from "@/components/concept-dock";
-import { ReviewProgress } from "@/components/review-progress";
+import { CONCEPTS_ENABLED, ReviewProgress } from "@/components/review-progress";
 import { startTodayReview } from "@/components/review-chat";
 import { ConceptCardLine, FlashCardLine, FlashEndLine, FlashPoseRow, isFlashOnly } from "@/components/flash-card-line";
 import { useFlash } from "@/components/use-flash";
@@ -802,12 +802,11 @@ export function Chat({
 	 * or multiple-choice probe has ever been posed (the fresh session's
 	 * opening turn is owed, not the move-on). Enter-on-empty and the Next
 	 * chip both key on it. */
-	const nextReady =
+	const practiceNextReady =
 		kind === "practice" &&
 		!pending &&
 		!activeProblem &&
 		!compacting &&
-		!busy &&
 		nativeMessages.some(
 			(m) => (m as { role?: string }).role === "assistant" &&
 				Array.isArray((m as { content?: unknown[] }).content) &&
@@ -815,18 +814,16 @@ export function Chat({
 					(b) => b.type === "toolCall" && (b.name === "problem" || b.name === "probe"),
 				),
 		);
-	// An open flash deck takes Enter-on-empty; a flash dock owns its own keys.
-	// (while a turn runs Enter queues it: the next card comes after the reply)
-	const flashNextReady = flash.deckOpen && !flash.owns && !pending && !activeProblem && !compacting;
+	const nextReady = practiceNextReady && !busy;
+	// Where back goes (spec learning 2026-11-29 step out and back): an open deck, a quiz run or the
+	// practice pause. While a turn runs a card resume queues; the button and Enter share it.
+	const resume = kind === "practice" && !compacting
+		? resumeOf({ messages: nativeMessages, today: flash.today, review, conceptsEnabled: CONCEPTS_ENABLED, cardOnScreen: flash.owns, practiceNextReady })
+		: null;
+	const resumeNow = flash.resumeNow;
 	const sendNext = useCallback(() => {
-		if (flash.owns) return;
-		if (flashNextReady) {
-			flash.requestNext();
-			return;
-		}
-		if (!nextReady) return;
-		void send({ type: "next" });
-	}, [nextReady, flashNextReady, flash.owns, flash.requestNext, send]);
+		if (resume) resumeNow(resume);
+	}, [resume, resumeNow]);
 
 	/* ENTER FROM ANYWHERE (owner round 16 refinement, 2026-10-06 —
 	 * keyboard-first): the move-on must not require composer focus. The
@@ -1840,7 +1837,7 @@ export function Chat({
 							// The pause affordance (owner round 16): the placeholder
 							// IS the hint — empty state, exactly where Enter-on-empty
 							// applies.
-							nextProblem={nextReady || flashNextReady}
+							resume={resume}
 							onNext={sendNext}
 							placeholder={nextReady ? "Ask anything, or press Enter for the next one." : undefined}
 						/>

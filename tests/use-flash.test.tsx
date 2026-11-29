@@ -430,3 +430,30 @@ test("a queued next behind a revealed concept card is sent when the reply ends",
 		assert.equal(g.posts.length, 1);
 	} finally { await g.done(); }
 });
+
+// The way back (spec learning 2026-11-29 step out and back §5.2): one action for every Resume.
+test("resumeNow: a quiz or practice resume sends Next, never while a turn runs", async () => {
+	const g = harness({ messages: [] });
+	await g.render([], true);
+	try {
+		g.api.resumeNow({ kind: "quiz", go: "send-next", label: "Next quiz item", count: "4 of 6" });
+		assert.deepEqual(g.sent, []);
+		await g.render([], false);
+		g.api.resumeNow({ kind: "quiz", go: "send-next", label: "Next quiz item", count: "4 of 6" });
+		assert.deepEqual(g.sent, [{ type: "next" }]);
+	} finally { await g.done(); }
+});
+
+test("resumeNow: a problem card resume serves the next card, queued while the reply runs", async () => {
+	const marker = { id: "m1", role: "custom", customType: "flash-context", content: "x", display: false, details: { ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
+	const msgs = [pose, result({ conf: 50 }), marker];
+	const g = harness({ messages: msgs });
+	await g.render(msgs, true);
+	try {
+		await act(async () => { g.api.resumeNow({ kind: "card", deck: "problems", go: "next", label: "Next problem card", count: null }); });
+		assert.equal(g.api.queued, true);
+		await g.render(msgs, false);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.deepEqual(g.posts, [{ chatId: "c1", action: "next" }]);
+	} finally { await g.done(); }
+});

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CONFIDENT_ERROR_AT, activeProblemOf, firstDeckOf, flashDeckOpen, handoffOf, lastDeckOf, pendingFlashOf, pendingQuestionOf, revealedFlashOf, ungradedConceptsOf } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { conceptCall, useConcepts } from "@/components/use-concepts";
-import type { ChatInput, TodayBlock } from "@/src/core";
+import type { ChatInput, Resume, TodayBlock } from "@/src/core";
 
 type NativeMessages = Parameters<typeof pendingFlashOf>[0];
 
@@ -164,6 +164,13 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		[practice, act],
 	);
 
+	const handoff = () => {
+		const h = today ? handoffOf(today, conceptsEnabled) : null;
+		if (h?.concepts) void concepts.next();
+		else void act("end");
+	};
+	const requestNext = () => (busy ? setQueued("next") : void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next")));
+
 	return {
 		pending,
 		revealed,
@@ -173,11 +180,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		/** The deck the card on screen belongs to. */
 		activeDeck: (concepts.owns || (!pending && !revealed && lastDeckOf(nativeMessages as never) === "concepts") ? "concepts" : "problems") as "problems" | "concepts",
 		/** Enter at the Problems hand-off: start Concepts when it is offered, else finish. */
-		handoff: () => {
-			const h = today ? handoffOf(today, conceptsEnabled) : null;
-			if (h?.concepts) void concepts.next();
-			else void act("end");
-		},
+		handoff,
 		/** `d`: serve the next card of the other deck. */
 		switchDeck: () => switchRef.current(),
 		/** `d` or Enter past the plan: switch now, or after the running turn's reply. */
@@ -192,9 +195,18 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		/** A next card is being fetched. */
 		loadingNext,
 		/** Enter on an open deck: next now, or after the running turn's reply. */
-		requestNext: () => (busy ? setQueued("next") : void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"))),
+		requestNext,
 		next: () => act("next"),
 		end: () => act("end"),
+		/** The way back (`resumeOf`): what the back button and Enter on an empty composer do. */
+		resumeNow: (r: Resume) => {
+			if (r.go === "next") return requestNext();
+			if (r.go === "switch") return busy ? setQueued("switch") : switchRef.current();
+			if (busy) return;
+			if (r.go === "handoff") return void handoff();
+			if (r.go === "end") return void concepts.end();
+			void send({ type: "next" });
+		},
 		ask: (ask: "explain" | "similar" | "code") => {
 			if (!revealed || busy || inflight.current) return;
 			inflight.current = true;

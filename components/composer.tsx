@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useState } from "react";
-import { ArrowRightIcon, CornerDownLeftIcon, SquareIcon } from "lucide-react";
+import { CornerDownLeftIcon, SquareIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/components/ui/hint";
 import { PathInput } from "@/components/path-input";
+import { ResumeButton, ResumeHint } from "@/components/kit/resume-button";
+import type { Resume } from "@/src/core";
 
 /**
  * The chat composer — content row ONLY (the persistent rounded shell lives in
@@ -24,9 +26,8 @@ import { PathInput } from "@/components/path-input";
 export function enterAction(state: {
 	busy: boolean;
 	canSend: boolean;
-	/** The between-problems pause is live: practice session, nothing
-	 *  active, no turn/compaction in flight (the caller's fold). */
-	nextProblem?: boolean;
+	/** Somewhere to go back to (`resumeOf`): a deck, a quiz run or the practice pause. */
+	resume?: Resume | null;
 }): "stop" | "send" | "next" | "none" {
 	// Composer steering (owner arc 2026-10-03): while a turn runs, typed
 	// text makes Enter a STEER (the queue-and-redirect send); Enter with
@@ -34,7 +35,7 @@ export function enterAction(state: {
 	// Empty Enter while busy does nothing; Esc or Stop stop (spec 2026-11-28 coherent UX §5.7).
 	if (state.busy) return state.canSend ? "send" : "none";
 	if (state.canSend) return "send";
-	if (state.nextProblem) return "next";
+	if (state.resume) return "next";
 	return "none";
 }
 
@@ -56,7 +57,7 @@ export function ChatSessionComposer({
 	inputRef,
 	onEscape,
 	placeholder,
-	nextProblem,
+	resume,
 	onNext,
 }: {
 	busy: boolean;
@@ -71,7 +72,7 @@ export function ChatSessionComposer({
 	inputRef?: React.RefObject<HTMLDivElement | null>;
 	onEscape?: () => void;
 	placeholder?: string;
-	nextProblem?: boolean;
+	resume?: Resume | null;
 	onNext?: () => void;
 }) {
 	const [draft, setDraft] = useState(value);
@@ -94,7 +95,7 @@ export function ChatSessionComposer({
 			inputRef={inputRef}
 			onEscape={onEscape}
 			placeholder={placeholder}
-			nextProblem={nextProblem}
+			resume={resume}
 			onNext={onNext}
 		/>
 	);
@@ -111,7 +112,7 @@ export function Composer({
 	inputRef,
 	onEscape,
 	placeholder = "Ask, answer, or steer the lesson…",
-	nextProblem = false,
+	resume = null,
 	onNext,
 }: {
 	busy: boolean;
@@ -131,22 +132,23 @@ export function Composer({
 	 *  active sessions read "Ask, answer, or steer the lesson…"; the fresh
 	 *  new-session page asks the graph view's opening question instead. */
 	placeholder?: string;
-	/** The practice pause is live (owner round 16): Enter on the empty
-	 *  composer fires the next-problem signal instead of doing nothing —
-	 *  the keyboard-first move-on. */
-	nextProblem?: boolean;
+	/** Where back goes (owner round 16; spec learning 2026-11-29 step out and back):
+	 *  Enter on the empty composer takes it instead of doing nothing. */
+	resume?: Resume | null;
 	/** The signal's dispatcher (send({type:"next"})) — the chip and the
 	 *  empty-Enter share it. */
 	onNext?: () => void;
 }) {
 	// The Stop button submits the form too: a click on it stops; only the Enter key skips the stop.
 	const act = (fromKey = false) => {
-		const action = !fromKey && busy && !canSend ? "stop" : enterAction({ busy, canSend, nextProblem });
+		const action = !fromKey && busy && !canSend ? "stop" : enterAction({ busy, canSend, resume });
 		if (action === "stop") onStop();
 		else if (action === "send") onSend();
 		else if (action === "next") onNext?.();
 	};
 	return (
+		<>
+		{resume && canSend && <ResumeHint resume={resume} />}
 		<form
 			data-testid="composer"
 			className="flex items-end gap-1.5 p-1.5"
@@ -197,16 +199,8 @@ export function Composer({
 				 (click and Enter share one lane), and typing anything
 				 returns the regular send. The green is the right-answer
 				 colour token. */}
-				{nextProblem && !busy && !canSend ? (
-					<button
-						type="submit"
-						data-testid="next-problem-button"
-						aria-label="Next problem"
-						className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-[var(--result-good)] px-4 font-ui text-xs font-medium uppercase tracking-wide text-white transition-opacity hover:opacity-90"
-					>
-						Next problem
-						<ArrowRightIcon className="size-4" />
-					</button>
+				{resume && !busy && !canSend ? (
+					<ResumeButton resume={resume} />
 				) : (
 					<button
 						type="submit"
@@ -223,5 +217,6 @@ export function Composer({
 					</button>
 				)}
 		</form>
+		</>
 	);
 }

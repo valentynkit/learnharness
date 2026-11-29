@@ -1,7 +1,7 @@
 // One name per thing, every mode (spec 2026-11-28 coherent UX §4.3, §7a).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { CONFIDENT_ERROR_AT, GLOSSARY, MODE, VERDICT, sureText } from "../src/core/glossary.ts";
+import { CONFIDENT_ERROR_AT, GLOSSARY, MODE, NEXT, VERDICT, sureText } from "../src/core/glossary.ts";
 
 describe("glossary", () => {
 	it("pins the names", () => {
@@ -11,6 +11,13 @@ describe("glossary", () => {
 			onYourAnswer: "On your answer", note: "Note", requiredPoints: "Required points", give: "Give", confidence: "Confidence",
 			details: "Details", submit: "submit", newline: "newline", submitAnswer: "Submit answer", problemDismissed: "Problem dismissed.",
 			skipped: "skipped", miss: "Miss", askedAbout: "Asked about", whyNot: "Why not", yourWords: "Your words", retry: "Retry", hint: "Hint",
+			explain: "explain", back: "↵ on empty to go back",
+		});
+	});
+	it("pins the way-back labels (spec learning 2026-11-29 step out and back §5.1)", () => {
+		assert.deepEqual(NEXT, {
+			problemCards: "Next problem card", conceptCards: "Next concept card", quiz: "Next quiz item",
+			practice: "Next problem", startConcepts: "Start concept cards", finishReview: "Finish review",
 		});
 	});
 	it("pins verdict words and tones", () => {

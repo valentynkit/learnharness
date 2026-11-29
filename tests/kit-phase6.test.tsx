@@ -49,7 +49,7 @@ describe("folds and colours", () => {
 		assert.ok(!html.includes("graph-context-body"));
 	});
 	it("Next problem wears the result colour, not a raw green", () => {
-		const html = renderToStaticMarkup(<Composer busy={false} value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} canSend={false} nextProblem onNext={() => {}} />);
+		const html = renderToStaticMarkup(<Composer busy={false} value="" onChange={() => {}} onSend={() => {}} onStop={() => {}} canSend={false} resume={{ kind: "practice", go: "send-next", label: "Next problem", count: null }} onNext={() => {}} />);
 		assert.ok(html.includes("var(--result-good)"), html.slice(0, 300));
 		assert.ok(!html.includes("bg-green-"));
 	});

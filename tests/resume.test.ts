@@ -111,6 +111,13 @@ describe("resumeOf", () => {
 		assert.equal(resumeOf({ ...base, review: false, messages: [reply()], today: null }), null);
 	});
 
+	it("resume returns after a posed probe is answered (he asked for a practice item mid step-out)", () => {
+		const posed = [...flashCard(), marker(), call("p2", "probe", { question: "q", options: [{ label: "a" }, { label: "b" }], explanation: "e", correctAnswer: "a" })];
+		assert.equal(resumeOf({ ...base, messages: posed, today: today() }), null);
+		const answered = [...posed, toolResult("p2", "probe", { kind: "quiz", answers: [], dontKnow: false, correct: true })];
+		assert.equal(resumeOf({ ...base, messages: answered, today: today() })?.label, "Next problem card");
+	});
+
 	it("an active written problem blocks the way back", () => {
 		const msgs = [...flashCard(), call("w1", "problem", { statement: "s", mode: "recall", modelSolution: "m" }), toolResult("w1", "problem", null)];
 		assert.equal(resumeOf({ ...base, messages: msgs, today: today(), practiceNextReady: true }), null);

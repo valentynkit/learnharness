@@ -12,9 +12,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Composer, enterAction } from "../components/composer.tsx";
+import type { Resume } from "../src/core/resume.ts";
+
+const PRACTICE: Resume = { kind: "practice", go: "send-next", label: "Next problem", count: null };
+const CONCEPT: Resume = { kind: "card", deck: "concepts", go: "next", label: "Next concept card", count: "3 left" };
 
 function render(
-	opts: { busy?: boolean; canSend?: boolean; placeholder?: string; nextProblem?: boolean } = {},
+	opts: { busy?: boolean; canSend?: boolean; placeholder?: string; resume?: Resume } = {},
 ) {
 	return renderToStaticMarkup(
 		<Composer
@@ -25,7 +29,7 @@ function render(
 			onStop={() => {}}
 			canSend={opts.canSend ?? true}
 			{...(opts.placeholder ? { placeholder: opts.placeholder } : {})}
-			{...(opts.nextProblem ? { nextProblem: true, onNext: () => {} } : {})}
+			{...(opts.resume ? { resume: opts.resume, onNext: () => {} } : {})}
 		/>,
 	);
 }
@@ -63,7 +67,7 @@ describe("Composer", () => {
 	});
 
 	it("THE NEXT MORPH (owner round 16 refinement): empty composer in the pause → wide green Next problem", () => {
-		const html = render({ canSend: false, nextProblem: true });
+		const html = render({ canSend: false, resume: PRACTICE });
 		assert.ok(html.includes('data-testid="next-problem-button"'), "the morphed button");
 		assert.match(html, /Next problem/, "the label");
 		assert.ok(html.includes("var(--result-good)"), "the right-answer colour token (spec 2026-11-28 coherent UX §4.1)");
@@ -71,13 +75,33 @@ describe("Composer", () => {
 	});
 
 	it("typing anything returns the regular send button (canSend outranks the morph)", () => {
-		const html = render({ canSend: true, nextProblem: true });
+		const html = render({ canSend: true, resume: PRACTICE });
 		assert.ok(html.includes('aria-label="Send"'), "regular send while there is text");
 		assert.ok(!html.includes('data-testid="next-problem-button"'), "no next morph with text typed");
 	});
 
+	it("a deck resume names where it goes and how many are left", () => {
+		const html = render({ canSend: false, resume: CONCEPT });
+		assert.ok(html.includes('data-testid="next-problem-button"'));
+		assert.ok(html.includes('aria-label="Next concept card"'));
+		assert.match(html, /Next concept card · 3 left/);
+		assert.ok(!html.includes('data-testid="resume-hint"'), "no hint while the button shows the way back");
+	});
+
+	it("typing keeps the way back in view: one muted hint line", () => {
+		const html = render({ canSend: true, resume: CONCEPT });
+		assert.ok(html.includes('data-testid="resume-hint"'));
+		assert.match(html, /Concept cards · 3 left · ↵ on empty to go back/);
+	});
+
+	it("no resume: neither button nor hint", () => {
+		const html = render({ canSend: true });
+		assert.ok(!html.includes('data-testid="resume-hint"'));
+		assert.ok(!html.includes('data-testid="next-problem-button"'));
+	});
+
 	it("busy outranks the morph — stop stays reachable", () => {
-		const html = render({ busy: true, canSend: false, nextProblem: true });
+		const html = render({ busy: true, canSend: false, resume: PRACTICE });
 		assert.ok(html.includes('aria-label="Stop"'), "stop wins the empty lane mid-turn");
 		assert.ok(!html.includes('data-testid="next-problem-button"'), "no next morph mid-turn");
 	});
@@ -104,15 +128,15 @@ describe("enterAction", () => {
 	});
 
 	it("the practice pause (owner round 16): Enter on an EMPTY composer fires the move-on signal", () => {
-		assert.equal(enterAction({ busy: false, canSend: false, nextProblem: true }), "next");
+		assert.equal(enterAction({ busy: false, canSend: false, resume: PRACTICE }), "next");
 	});
 
 	it("typing anything outranks the pause — text makes Enter a send again", () => {
-		assert.equal(enterAction({ busy: false, canSend: true, nextProblem: true }), "send");
+		assert.equal(enterAction({ busy: false, canSend: true, resume: PRACTICE }), "send");
 	});
 
 	it("busy outranks the pause — steering keeps its lane, empty Enter does nothing (spec 2026-11-28 coherent UX §5.7)", () => {
-		assert.equal(enterAction({ busy: true, canSend: false, nextProblem: true }), "none");
-		assert.equal(enterAction({ busy: true, canSend: true, nextProblem: true }), "send");
+		assert.equal(enterAction({ busy: true, canSend: false, resume: PRACTICE }), "none");
+		assert.equal(enterAction({ busy: true, canSend: true, resume: PRACTICE }), "send");
 	});
 });

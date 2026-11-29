@@ -10,6 +10,7 @@ import { ChatSessionComposer } from "../components/composer.tsx";
 import { ReadingThinkingField } from "../components/reading-thinking.tsx";
 import { readPathInput } from "../components/path-input-dom.ts";
 import { appendToPrimaryInput, joinDictation } from "../components/dictation.tsx";
+import type { Resume } from "../src/core/resume.ts";
 
 const { window, document } = parseHTML("<html><body><div id='root'></div></body></html>");
 let active: Element = document.body;
@@ -190,7 +191,7 @@ describe("session text fields keep keystrokes local", () => {
 
 	it("composer keeps dictation, busy steering/stop, compaction gating, and Next affordances", async () => {
 		let update!: (patch: Partial<typeof flags>) => void;
-		let flags = { busy: false, sendAllowed: true, dictationActive: false, nextProblem: true };
+		let flags: { busy: boolean; sendAllowed: boolean; dictationActive: boolean; resume: Resume | null } = { busy: false, sendAllowed: true, dictationActive: false, resume: { kind: "practice", go: "send-next", label: "Next problem", count: null } };
 		let sends = 0;
 		let stops = 0;
 		let nexts = 0;
@@ -209,7 +210,7 @@ describe("session text fields keep keystrokes local", () => {
 		assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send"]')!.disabled, false);
 		await submit();
 		assert.equal(sends, 1, "empty input still allows finish-first dictation send");
-		await act(async () => { update({ busy: true, dictationActive: false, nextProblem: false }); });
+		await act(async () => { update({ busy: true, dictationActive: false, resume: null }); });
 		assert.ok(host.querySelector('[aria-label="Stop"]'));
 		await submit();
 		assert.equal(stops, 1);
