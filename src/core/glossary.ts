@@ -31,6 +31,7 @@ export const GLOSSARY = {
 	retry: "Retry",
 	hint: "Hint",
 	explain: "explain",
+	onEmpty: "↵ on empty",
 	back: "↵ on empty to go back",
 } as const;
 

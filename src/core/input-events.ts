@@ -275,7 +275,8 @@ export function inputAppends(
 		}
 		case "card-context": {
 			const tool = input.deck === "problems" ? FLASH_TOOL : CONCEPT_TOOL;
-			const result = record.messages.find((m) => m.role === "toolResult" && m.toolName === tool && m.toolCallId === input.toolCallId);
+			// The latest result: a flash call id is a hash of its token, which can repeat in one chat.
+			const result = record.messages.findLast((m) => m.role === "toolResult" && m.toolName === tool && m.toolCallId === input.toolCallId);
 			const details = (result as { details?: unknown } | undefined)?.details;
 			if (input.deck === "problems") {
 				const d = details as FlashResultDetails | undefined;

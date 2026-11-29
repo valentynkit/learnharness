@@ -62,6 +62,14 @@ describe("resumeOf", () => {
 		assert.equal(r?.count, "extra");
 	});
 
+	it("no count when the deck is paused or has nothing left", () => {
+		const paused = resumeOf({ ...base, messages: [...flashCard(), ...conceptCard(), reply()], today: today({}, { state: "paused", plan: 0, done: 2, left: 5 }) });
+		assert.equal(paused?.label, "Next concept card");
+		assert.equal(paused?.count, null);
+		const empty = resumeOf({ ...base, messages: [...flashCard(), reply()], today: today({ done: 16, state: "done", left: 0 }, { state: "done", done: 4, plan: 4, left: 0 }) });
+		assert.equal(empty?.count, null);
+	});
+
 	it("problems plan reached with concepts offered: Start concept cards", () => {
 		const r = resumeOf({ ...base, messages: [...flashCard(), reply()], today: today({ done: 15, state: "plan_done" }) });
 		assert.deepEqual(r, { kind: "handoff", deck: "problems", go: "handoff", label: "Start concept cards", count: null });

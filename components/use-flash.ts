@@ -138,7 +138,8 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 	}, [revealedId, miss, release, released]);
 
 	// Enter while an agent turn runs waits for the reply, then asks for the next card.
-	const [queued, setQueued] = useState<false | "next" | "switch">(false);
+	const [queued, setQueued] = useState<false | "next" | "switch" | "handoff" | "end">(false);
+	const handoffRef = useRef<() => void>(() => {});
 	const switchRef = useRef<() => void>(() => {});
 	switchRef.current = () => void (concepts.owns || lastDeckOf(nativeMessages as never) === "concepts" ? act("next") : concepts.next());
 	useEffect(() => {
@@ -151,6 +152,8 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		if (pending || concepts.pending) return;
 		setQueued(false);
 		if (queued === "switch") return switchRef.current();
+		if (queued === "handoff") return handoffRef.current();
+		if (queued === "end") return void concepts.end();
 		void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next"));
 	}, [queued, busy, deckOpen, pending, revealed, act, released, nativeMessages]);
 
@@ -169,6 +172,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		if (h?.concepts) void concepts.next();
 		else void act("end");
 	};
+	handoffRef.current = handoff;
 	/** One step-out for both decks, behind one in-flight guard. */
 	const askAbout = (deck: CardDeck, toolCallId: string, ask: CardAsk) => {
 		if (busy || inflight.current) return;
@@ -210,9 +214,9 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		resumeNow: (r: Resume) => {
 			if (r.go === "next") return requestNext();
 			if (r.go === "switch") return busy ? setQueued("switch") : switchRef.current();
+			if (r.go === "handoff") return busy ? setQueued("handoff") : void handoff();
+			if (r.go === "end") return busy ? setQueued("end") : void concepts.end();
 			if (busy) return;
-			if (r.go === "handoff") return void handoff();
-			if (r.go === "end") return void concepts.end();
 			void send({ type: "next" });
 		},
 		ask: (ask: "explain" | "similar" | "code") => {

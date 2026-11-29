@@ -145,3 +145,14 @@ describe("awayBefore", async () => {
 		assert.equal(awayBefore(msgs as LhMessage[], "c2", "concepts"), 120);
 	});
 });
+
+describe("card-context on a repeated card", () => {
+	it("a problem card asked twice in one chat explains the latest answer", () => {
+		const pose = newFlashPose(ITEM) as unknown as LhMessage;
+		const id = (pose as unknown as { content: { id: string }[] }).content[0]!.id;
+		const older = newFlashResult(id, { ...FLASH, picks: [1] } as FlashResultDetails) as unknown as LhMessage;
+		const latest = newFlashResult(id, { ...FLASH, picks: [2] } as FlashResultDetails) as unknown as LhMessage;
+		const [m] = inputAppends({ messages: [pose, older, pose, latest] } as never, { type: "card-context", deck: "problems", toolCallId: id, ask: "explain" });
+		assert.match(String((m as { content?: unknown }).content), /His picks: 2/);
+	});
+});

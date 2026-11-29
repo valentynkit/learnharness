@@ -492,3 +492,18 @@ test("queued next after a concept explain serves a concept card (final review Im
 		assert.equal(g.posts[0]!.action, "next");
 	} finally { await g.done(); }
 });
+
+test("resumeNow: a hand-off pressed while the reply runs is queued, then taken", async () => {
+	const marker = { id: "m1", role: "custom", customType: "card-context", content: "x", display: false, details: { deck: "problems", ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
+	const msgs = [pose, result({ conf: 50 }), marker];
+	const g = harness({ messages: msgs, review: true });
+	await g.render(msgs, true);
+	try {
+		await act(async () => { g.api.resumeNow({ kind: "handoff", deck: "problems", go: "handoff", label: "Finish review", count: null }); });
+		assert.equal(g.api.queued, true);
+		assert.deepEqual(g.posts, []);
+		await g.render(msgs, false);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.deepEqual(g.posts, [{ chatId: "c1", action: "end" }]);
+	} finally { await g.done(); }
+});

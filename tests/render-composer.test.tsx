@@ -83,7 +83,7 @@ describe("Composer", () => {
 	it("a deck resume names where it goes and how many are left", () => {
 		const html = render({ canSend: false, resume: CONCEPT });
 		assert.ok(html.includes('data-testid="next-problem-button"'));
-		assert.ok(html.includes('aria-label="Next concept card"'));
+		assert.ok(html.includes('aria-label="Next concept card · 3 left"'), "screen readers hear the count too");
 		assert.match(html, /Next concept card · 3 left/);
 		assert.ok(!html.includes('data-testid="resume-hint"'), "no hint while the button shows the way back");
 	});
@@ -144,6 +144,8 @@ describe("enterAction", () => {
 		assert.equal(enterAction({ busy: true, canSend: false, resume: CONCEPT }), "next");
 		const sw: Resume = { kind: "handoff", deck: "problems", go: "switch", label: "Start concept cards", count: null };
 		assert.equal(enterAction({ busy: true, canSend: false, resume: sw }), "next");
+		const end: Resume = { kind: "handoff", deck: "concepts", go: "end", label: "Finish review", count: null };
+		assert.equal(enterAction({ busy: true, canSend: false, resume: end }), "next", "the hand-off queues too");
 		assert.equal(enterAction({ busy: true, canSend: false, resume: PRACTICE }), "none", "quiz and practice wait for the reply");
 		assert.equal(enterAction({ busy: true, canSend: true, resume: CONCEPT }), "send", "typed text still steers");
 	});

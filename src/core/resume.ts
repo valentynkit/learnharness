@@ -28,9 +28,10 @@ export interface ResumeInput {
 	practiceNextReady: boolean;
 }
 
-/** Cards left in today's plan, or `extra` once he took more than the plan. */
-function countOf(d: DeckBlock): string {
-	return d.state === "in_plan" ? `${Math.max(0, d.plan - d.done)} left` : "extra";
+/** Cards left in today's plan, `extra` once he took more than the plan; nothing for a paused or empty deck. */
+function countOf(d: DeckBlock): string | null {
+	if (d.state === "in_plan") return `${Math.max(0, d.plan - d.done)} left`;
+	return d.state === "paused" || d.state === "empty" || d.left <= 0 ? null : "extra";
 }
 
 function deckResume(deck: ResumeDeck, today: TodayBlock | null, conceptsEnabled: boolean): Resume {
@@ -62,7 +63,7 @@ export function resumeOf(i: ResumeInput): Resume | null {
 
 /** The muted line above the composer while he types, so the way back stays in view. */
 export function resumeHint(r: Resume): string {
-	if (r.kind === "handoff" || r.kind === "practice") return `${r.label} · ↵ on empty`;
+	if (r.kind === "handoff" || r.kind === "practice") return `${r.label} · ${GLOSSARY.onEmpty}`;
 	const name = r.kind === "quiz" ? MODE.quiz : r.deck === "problems" ? MODE.problemCards : MODE.conceptCards;
 	return [name, r.count, GLOSSARY.back].filter(Boolean).join(" · ");
 }

@@ -34,7 +34,7 @@ export function enterAction(state: {
 	// The button itself keeps the square — Stop stays one click away at all times.
 	// Empty Enter while busy does nothing; Esc or Stop stop (spec 2026-11-28 coherent UX §5.7).
 	// A deck's way back queues behind the reply (use-flash's queue), so empty Enter takes it mid-turn too.
-	if (state.busy) return state.canSend ? "send" : state.resume && (state.resume.go === "next" || state.resume.go === "switch") ? "next" : "none";
+	if (state.busy) return state.canSend ? "send" : state.resume && (state.resume.kind === "card" || state.resume.kind === "handoff") ? "next" : "none";
 	if (state.canSend) return "send";
 	if (state.resume) return "next";
 	return "none";
