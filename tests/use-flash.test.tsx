@@ -473,3 +473,22 @@ test("explainConcept sends the revealed concept card's context, one at a time, n
 		assert.deepEqual(h.sent, [{ type: "card-context", deck: "concepts", toolCallId: "cc1", ask: "explain" }]);
 	} finally { await h.done(); }
 });
+
+test("queued next after a concept explain serves a concept card (final review Important 3)", async () => {
+	const { newConceptPose, newConceptResult } = await import("../src/core/concept.ts");
+	const cpose = { id: "a.one", cue: "near", mode: "recall", probe: "p", hintAvailable: false };
+	const cres = newConceptResult("cc1", { pose: cpose, answer: "x", conf: 50, secs: 9, hints: 0, failures: 0, graded: { outcome: "wrong", rating: 1, feedback: "f", miss: null, key: "k", title: "T" } }) as unknown as LhMessage;
+	const marker = { id: "mk", role: "custom", customType: "card-context", content: "x", display: false, details: { deck: "concepts", ask: "explain" }, timestamp: 1 } as unknown as LhMessage;
+	const reply = { id: "r1", role: "assistant", content: [{ type: "text", text: "because" }], stopReason: "stop", timestamp: 2 } as unknown as LhMessage;
+	const msgs = [pose, result({ conf: 50 }), newConceptPose("cc1", cpose) as unknown as LhMessage, cres, marker, reply];
+	const g = harness({ messages: msgs, review: true });
+	await g.render(msgs, true);
+	try {
+		await act(async () => { g.api.resumeNow({ kind: "card", deck: "concepts", go: "next", label: "Next concept card", count: "3 left" }); });
+		assert.equal(g.api.queued, true);
+		await g.render(msgs, false);
+		await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+		assert.deepEqual(g.fetched, ["/api/concepts"]);
+		assert.equal(g.posts[0]!.action, "next");
+	} finally { await g.done(); }
+});

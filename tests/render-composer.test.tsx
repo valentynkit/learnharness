@@ -139,4 +139,13 @@ describe("enterAction", () => {
 		assert.equal(enterAction({ busy: true, canSend: false, resume: PRACTICE }), "none");
 		assert.equal(enterAction({ busy: true, canSend: true, resume: PRACTICE }), "send");
 	});
+
+	it("a deck resume queues from a focused, empty composer while the reply streams (final review Important 2)", () => {
+		assert.equal(enterAction({ busy: true, canSend: false, resume: CONCEPT }), "next");
+		const sw: Resume = { kind: "handoff", deck: "problems", go: "switch", label: "Start concept cards", count: null };
+		assert.equal(enterAction({ busy: true, canSend: false, resume: sw }), "next");
+		assert.equal(enterAction({ busy: true, canSend: false, resume: PRACTICE }), "none", "quiz and practice wait for the reply");
+		assert.equal(enterAction({ busy: true, canSend: true, resume: CONCEPT }), "send", "typed text still steers");
+	});
 });
+
