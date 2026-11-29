@@ -10,7 +10,7 @@ const { GET, POST } = await import("../app/api/flash/route.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { setFlashJudgeEngine, judgeFlashRecall } = await import("../src/server/flash-cli.ts");
 const { beginTurn, endTurn } = await import("../src/server/turn-liveness.ts");
-const { newMessageId, newFlashPose, newFlashResult, newConceptPose, pendingFlashOf } = await import("../src/core/index.ts");
+const { newMessageId, newFlashPose, newFlashResult, newConceptPose, pendingFlashOf, newCardContextMarker } = await import("../src/core/index.ts");
 
 const TODAY = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8").replace(/\n/g, " ");
 const argvLog = path.join(root, "argv.log");
@@ -154,6 +154,20 @@ describe("/api/flash", () => {
 		assert.equal(last.role, "toolResult");
 		assert.equal(last.details!.conf, 70);
 		assert.equal(pendingFlashOf(msgs(id) as never), null);
+	});
+
+	it("answer after a step-out passes the time away to the CLI (spec learning 2026-11-29 §5.7)", async () => {
+		fake();
+		const T = Date.now() - 600_000;
+		const prevItem = { ...ITEM, token: "tok-0" };
+		const prevPose = { ...newFlashPose(prevItem as never), timestamp: T };
+		const prevId = (prevPose.content[0] as { id: string }).id;
+		const prevDetails = { item: prevItem, answer: ANSWER, picks: [1], dontKnow: false, conf: 70, secs: 3 };
+		const pose = { ...newFlashPose(ITEM as never), timestamp: T + 370_000 };
+		const id = newChat([prevPose, { ...newFlashResult(prevId, prevDetails as never), timestamp: T + 5_000 }, { ...newCardContextMarker("problems", prevDetails as never, "explain"), timestamp: T + 10_000 }, pose]);
+		const res = await post({ chatId: id, action: "answer", toolCallId: callId(), picks: [1], dontKnow: false, conf: 70, secs: 4 });
+		assert.equal(res.status, 200);
+		assert.match(argv().at(-1)!, / --away=360(\s|$)/);
 	});
 
 	it("answer for a call that is not pending is 400", async () => {

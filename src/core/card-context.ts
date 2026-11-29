@@ -2,7 +2,9 @@
  *  (spec learning 2026-11-29 step out and back §5.5). Model-only; the answered card is the face. Pure. */
 import { RATING_NAMES, type ConceptResultDetails } from "./concept.ts";
 import type { FlashResultDetails } from "./flash.ts";
-import { newMessageId, type LhMarkerMessage, type LhMessage } from "./native-messages.ts";
+import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
+import { CONCEPT_TOOL, FLASH_TOOL, newMessageId, type LhMarkerMessage, type LhMessage } from "./native-messages.ts";
+import { parseRun } from "./question-core.ts";
 
 export type CardDeck = "problems" | "concepts";
 export const CARD_DECKS = ["problems", "concepts"] as const;
@@ -86,4 +88,26 @@ export function newCardContextMarker(deck: CardDeck, details: FlashResultDetails
 /** A step-out marker: `card-context`, or `flash-context` in records written before 2026-11-29. */
 export function isCardContext(m: LhMessage): boolean {
 	return m.role === "custom" && ((m as { customType?: string }).customType === "card-context" || (m as { customType?: string }).customType === "flash-context");
+}
+
+const DECK_TOOL: Record<CardDeck, string> = { problems: FLASH_TOOL, concepts: CONCEPT_TOOL };
+
+/** Whole seconds he spent stepped out between the previous card of `deck` and the pose of
+ *  `poseCallId`: from the first step-out marker after that card to the pose. 0 when there was
+ *  none, on the first card, or when another deck's card or a quiz item came between (spec §5.7). */
+export function awayBefore(messages: readonly LhMessage[], poseCallId: string, deck: CardDeck): number {
+	// The latest pose with this id: a flash call id is a hash of its token, which can repeat.
+	const at = messages.findLastIndex((m) => m.role === "assistant" && (m as AssistantMessage).content.some((b) => b.type === "toolCall" && b.id === poseCallId));
+	if (at < 0) return 0;
+	let first: number | null = null;
+	for (let i = at - 1; i >= 0; i--) {
+		const m = messages[i]!;
+		if (isCardContext(m)) first = m.timestamp;
+		else if (m.role === "toolResult") {
+			const name = (m as ToolResultMessage).toolName;
+			if (name === DECK_TOOL[deck]) return first === null ? 0 : Math.max(0, Math.round((messages[at]!.timestamp - first) / 1000));
+			if (name === FLASH_TOOL || name === CONCEPT_TOOL) return 0;
+		} else if (m.role === "assistant" && (m as AssistantMessage).content.some((b) => b.type === "toolCall" && parseRun(b.arguments))) return 0;
+	}
+	return 0;
 }

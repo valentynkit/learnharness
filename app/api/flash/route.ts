@@ -4,6 +4,7 @@
  * the record without waking the agent.
  */
 import {
+	awayBefore,
 	CONFIDENCE_STOPS,
 	activeProblemOf,
 	emit,
@@ -174,6 +175,8 @@ async function handle(body: Record<string, unknown>): Promise<Response> {
 		if (body.recall !== undefined) args.push(`--recall=${body.recall as string}`);
 		if (recallWhy) args.push("--recall-why", recallWhy);
 		if (confRecall !== undefined) args.push(`--conf-recall=${confRecall}`);
+		const away = awayBefore(chat.messages, pending.toolCallId, "problems");
+		if (away > 0) args.push(`--away=${away}`);
 		const r = await runFlash(args);
 		if (!r.ok) {
 			if (!STALE.test(r.error)) return bad(r.error, 409);

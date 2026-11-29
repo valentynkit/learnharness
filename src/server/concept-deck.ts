@@ -25,6 +25,7 @@ import {
 	emit,
 	hasUnresolvedQuestion,
 	isReviewChat,
+	awayBefore,
 	newConceptPose,
 	newConceptResult,
 	newFlashEndMarker,
@@ -318,6 +319,8 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	]; // fmt: skip
 	// `=` forms: his words may start with a dash.
 	if (miss) args.push(`--miss=${miss}`);
+	const away = awayBefore((getChat(chatId)?.messages ?? []) as LhMessage[], toolCallId, "concepts");
+	if (away > 0) args.push(`--away=${away}`);
 	if (d.answer) args.push(`--answer=${d.answer}`);
 	if (feedback) args.push(`--feedback=${feedback}`);
 	if (points.length) args.push("--points", JSON.stringify(points));

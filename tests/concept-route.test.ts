@@ -10,7 +10,7 @@ const { POST } = await import("../app/api/concepts/route.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { setConceptEngine, setConceptTimeoutMs, resetConceptState } = await import("../src/server/concept-deck.ts");
 const { GRADE_ITEM_SYSTEM_PROMPT } = await import("../src/agent/concept-items.ts");
-const { pendingConceptOf, ungradedConceptsOf, consecutiveGradeFailures, PAUSED_LINE, REWRITE_LINE } = await import("../src/core/index.ts");
+const { pendingConceptOf, ungradedConceptsOf, consecutiveGradeFailures, PAUSED_LINE, REWRITE_LINE, newConceptPose, newConceptResult, newCardContextMarker } = await import("../src/core/index.ts");
 
 const TODAY = fs.readFileSync(path.join(import.meta.dirname, "fixtures", "learn", "today.json"), "utf-8").replace(/\s*\n\s*/g, " ");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lh-concept-fake-"));
@@ -151,6 +151,27 @@ const start = async (it: unknown = EXPLAIN) => {
 };
 
 describe("/api/concepts", () => {
+	it("a grade after a step-out passes the time away to the CLI (spec learning 2026-11-29 §5.7)", async () => {
+		const { id, first } = await start();
+		const T = Date.now() - 600_000;
+		const prev = { pose: first.pose, answer: "x", conf: 50, secs: 30, hints: 0, failures: 0, graded: { outcome: "wrong", rating: 1, feedback: "f", miss: null, key: "k", title: "t" } };
+		const [pose] = msgs(id) as unknown as { timestamp: number }[];
+		chatStore.saveMessages(id, [
+			{ ...newConceptPose("prev1", first.pose), timestamp: T },
+			{ ...newConceptResult("prev1", prev as never), timestamp: T + 5_000 },
+			{ ...newCardContextMarker("concepts", prev as never, "explain"), timestamp: T + 10_000 },
+			{ ...pose!, timestamp: T + 130_000 },
+		] as never);
+		await answer(id, first.toolCallId);
+		assert.match(gradeLine(), / --away=120(\s|$)/);
+	});
+
+	it("a grade with no step-out passes no --away", async () => {
+		const { id, first } = await start();
+		await answer(id, first.toolCallId);
+		assert.doesNotMatch(gradeLine(), /--away/);
+	});
+
 	it("next poses the item without answer fields", async () => {
 		const { id, first } = await start(PREDICT);
 		const wire = JSON.stringify(first) + JSON.stringify(msgs(id));

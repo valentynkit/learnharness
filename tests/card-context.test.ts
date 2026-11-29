@@ -110,3 +110,38 @@ describe("card-context input", () => {
 		assert.equal(r?.label, "Next problem card");
 	});
 });
+
+describe("awayBefore", async () => {
+	const { awayBefore } = await import("../src/core/card-context.ts");
+	const T = 1_700_000_000_000;
+	const at = <M extends LhMessage>(m: M, t: number): M => ({ ...m, timestamp: t });
+	const flashCard = (t: number) => {
+		const pose = at(newFlashPose(ITEM) as unknown as LhMessage, t);
+		const id = (pose as unknown as { content: { id: string }[] }).content[0]!.id;
+		return { id, pose, result: at(newFlashResult(id, FLASH) as unknown as LhMessage, t + 5_000) };
+	};
+	const marker = (t: number) => at(newCardContextMarker("problems", FLASH, "explain"), t) as unknown as LhMessage;
+
+	it("seconds from the first step-out marker after the previous card to the next pose", () => {
+		const a = flashCard(T);
+		const b = flashCard(T + 375_000);
+		const msgs = [a.pose, a.result, marker(T + 15_000), marker(T + 100_000), b.pose];
+		assert.equal(awayBefore(msgs, b.id, "problems"), 360);
+	});
+
+	it("0 with no step-out, on the first card, or across decks", () => {
+		const a = flashCard(T);
+		const b = flashCard(T + 60_000);
+		assert.equal(awayBefore([a.pose, a.result, b.pose], b.id, "problems"), 0);
+		assert.equal(awayBefore([a.pose], a.id, "problems"), 0);
+		const c = concept();
+		const between = [a.pose, a.result, marker(T + 15_000), at(newConceptPose("cc1", c.pose), T + 20_000), at(newConceptResult("cc1", c), T + 30_000), b.pose];
+		assert.equal(awayBefore(between as LhMessage[], b.id, "problems"), 0, "a concept card between them");
+	});
+
+	it("concepts: the same measure over concept cards", () => {
+		const c = concept();
+		const msgs = [at(newConceptPose("c1", c.pose), T), at(newConceptResult("c1", c), T + 5_000), at(newCardContextMarker("concepts", c, "explain"), T + 10_000), at(newConceptPose("c2", c.pose), T + 130_000)];
+		assert.equal(awayBefore(msgs as LhMessage[], "c2", "concepts"), 120);
+	});
+});
