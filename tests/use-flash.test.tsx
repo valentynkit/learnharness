@@ -457,3 +457,19 @@ test("resumeNow: a problem card resume serves the next card, queued while the re
 		assert.deepEqual(g.posts, [{ chatId: "c1", action: "next" }]);
 	} finally { await g.done(); }
 });
+
+test("explainConcept sends the revealed concept card's context, one at a time, never while busy", async () => {
+	const { newConceptPose, newConceptResult } = await import("../src/core/concept.ts");
+	const cpose = { id: "a.one", cue: "near", mode: "recall", probe: "p", hintAvailable: false };
+	const cres = newConceptResult("cc1", { pose: cpose, answer: "x", conf: 50, secs: 9, hints: 0, failures: 0, graded: { outcome: "wrong", rating: 1, feedback: "f", miss: null, key: "k", title: "T" } }) as unknown as LhMessage;
+	const msgs = [newConceptPose("cc1", cpose) as unknown as LhMessage, cres];
+	const h = harness({ messages: msgs, review: true });
+	await h.render(msgs, true);
+	try {
+		h.api.explainConcept();
+		assert.deepEqual(h.sent, []);
+		await h.render(msgs, false);
+		await act(async () => { h.api.explainConcept(); h.api.explainConcept(); });
+		assert.deepEqual(h.sent, [{ type: "card-context", deck: "concepts", toolCallId: "cc1", ask: "explain" }]);
+	} finally { await h.done(); }
+});

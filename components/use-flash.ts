@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CONFIDENT_ERROR_AT, activeProblemOf, firstDeckOf, flashDeckOpen, handoffOf, lastDeckOf, pendingFlashOf, pendingQuestionOf, revealedFlashOf, ungradedConceptsOf } from "@/src/core";
 import { CONCEPTS_ENABLED } from "@/components/review-progress";
 import { conceptCall, useConcepts } from "@/components/use-concepts";
-import type { ChatInput, Resume, TodayBlock } from "@/src/core";
+import type { CardAsk, CardDeck, ChatInput, Resume, TodayBlock } from "@/src/core";
 
 type NativeMessages = Parameters<typeof pendingFlashOf>[0];
 
@@ -169,6 +169,14 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		if (h?.concepts) void concepts.next();
 		else void act("end");
 	};
+	/** One step-out for both decks, behind one in-flight guard. */
+	const askAbout = (deck: CardDeck, toolCallId: string, ask: CardAsk) => {
+		if (busy || inflight.current) return;
+		inflight.current = true;
+		// `code` first saves his crate source on the result, so the context carries it.
+		const ready = deck === "problems" && ask === "code" ? call({ chatId, action: "code", toolCallId }) : Promise.resolve(null);
+		void ready.then(() => send({ type: "card-context", deck, toolCallId, ask })).finally(release);
+	};
 	const requestNext = () => (busy ? setQueued("next") : void (lastDeckOf(nativeMessages as never) === "concepts" ? concepts.next() : act("next")));
 
 	return {
@@ -208,12 +216,11 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 			void send({ type: "next" });
 		},
 		ask: (ask: "explain" | "similar" | "code") => {
-			if (!revealed || busy || inflight.current) return;
-			inflight.current = true;
-			const toolCallId = revealed.toolCallId;
-			// `code` first saves his crate source on the result, so the context carries it.
-			const ready = ask === "code" ? call({ chatId, action: "code", toolCallId }) : Promise.resolve(null);
-			void ready.then(() => send({ type: "card-context", deck: "problems", toolCallId, ask })).finally(release);
+			if (revealed) askAbout("problems", revealed.toolCallId, ask);
+		},
+		/** `e` on a revealed concept card: step out to talk about it (spec learning 2026-11-29). */
+		explainConcept: () => {
+			if (concepts.revealed) askAbout("concepts", concepts.revealed.toolCallId, "explain");
 		},
 		intercept,
 	};

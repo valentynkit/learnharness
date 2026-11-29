@@ -15,11 +15,11 @@ process.env.LH_DATA_DIR = root;
 process.env.OPENROUTER_API_KEY ??= "test-key-presence-gate";
 const { POST: flashPost } = await import("../app/api/flash/route.ts");
 const { handleChatRequest } = await import("../src/server/chat-handler.ts");
-const { createPracticeAgent } = await import("../src/agent/teacher-agent.ts");
+const { createPracticeAgent, composeInstructions } = await import("../src/agent/teacher-agent.ts");
 const { runningTurn } = await import("../src/server/turn-runs.ts");
 const { chatStore } = await import("../src/store/chats.ts");
 const { setFlashJudgeEngine } = await import("../src/server/flash-cli.ts");
-const { needsContinuation, pendingFlashOf, flashDeckOpen, revealedFlashOf } = await import("../src/core/index.ts");
+const { needsContinuation, pendingFlashOf, flashDeckOpen, revealedFlashOf, newConceptPose, newConceptResult, resumeOf } = await import("../src/core/index.ts");
 
 const item = (n: number, recall: boolean) => ({
 	token: `tok-${n}`, gist: `gist-${n}`, phrasing: `phrasing-${n}`, kind: "k", recall, multi: false,
@@ -108,5 +108,40 @@ describe("flash chat flow", () => {
 		assert.equal(last.customType, "flash-end");
 		assert.equal(needsContinuation(record(chat.id) as never), false);
 		assert.equal(pendingFlashOf(record(chat.id) as never), null);
+	});
+
+	it("concept card: e steps out with the whole card, the step-out rule is in the prompt, a follow-up, then back to concepts", async () => {
+		const chat = chatStore.createChat("concept explain", "practice");
+		chatStore.saveSettings(chat.id, { model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" } });
+		const pose = { id: "a.one", cue: "near", mode: "recall", probe: "Which wall moves?", hintAvailable: false, iid: "a.one-1", format: "explain", give: ["the wall"] };
+		const details = { pose, answer: "the taller", conf: 80, secs: 40, hints: 0 as const, failures: 0, graded: { outcome: "wrong" as const, rating: 1, feedback: "f", miss: null, key: "The smaller wall moves.", title: "Two pointers", points: [{ point: "the smaller wall", hit: false, note: "you said taller" }] } };
+		chatStore.saveMessages(chat.id, [newConceptPose("cc1", pose) as never, newConceptResult("cc1", details) as never]);
+		const seen: { messages: string }[] = [];
+		const faux = createFauxCore({});
+		faux.setResponses([
+			async (ctx: TranscriptContext): Promise<AssistantMessage> => {
+				seen.push({ messages: ctx.messages.map((m) => JSON.stringify((m as { content?: unknown }).content)).join("\n") });
+				return fauxAssistantMessage([fauxText("The smaller wall caps the area.")]);
+			},
+			async (): Promise<AssistantMessage> => fauxAssistantMessage([fauxText("Because moving the taller one cannot raise the cap.")]),
+		]);
+		const engine = { model: faux.getModel(), streamFn: faux.streamSimple };
+		const turn = async (input: Record<string, unknown>) => {
+			const req = new Request("http://test/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatId: chat.id, input }) });
+			const ack = await handleChatRequest(req, (opts) => createPracticeAgent({ chatId: chat.id, chatStore }, { engine, messages: opts.messages }));
+			assert.equal(ack.status, 200);
+			const handle = runningTurn(chat.id);
+			if (handle) await new Response(handle.subscribe()).text();
+		};
+		await turn({ type: "card-context", deck: "concepts", toolCallId: "cc1", ask: "explain" });
+		assert.match(seen[0]!.messages, /Concept card: Two pointers \(a\.one\)/);
+		assert.match(seen[0]!.messages, /\[missed\] the smaller wall: you said taller/);
+		const prompt = composeInstructions("practice");
+		assert.match(prompt, /# Stepped out of a deck/, "the step-out rule rides the practice prompt");
+		const rule = prompt.slice(prompt.indexOf("# Stepped out of a deck"));
+		assert.doesNotMatch(rule.slice(0, rule.indexOf("\n---")), /rust|algorithm|leetcode|solana/i, "topic-free");
+		await turn({ type: "text", text: "why not the taller one?" });
+		const r = resumeOf({ messages: record(chat.id) as never, today: null, review: true, conceptsEnabled: true, cardOnScreen: false, practiceNextReady: false });
+		assert.equal(r?.label, "Next concept card");
 	});
 });

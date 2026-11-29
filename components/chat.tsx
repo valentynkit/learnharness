@@ -2501,6 +2501,7 @@ function DockOverlay({
 									today={flash.today}
 									onToday={flash.setToday}
 									onHandoff={flash.concepts.end}
+									onExplain={flash.explainConcept}
 									onSwitch={flash.requestSwitch}
 								/>
 							) : flash.owns && !pending ? (
