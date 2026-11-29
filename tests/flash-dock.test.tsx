@@ -116,7 +116,7 @@ test("multi toggles", async () => {
 	} finally { await done(); }
 });
 
-test("reveal shows key, why, rebuttal and title, and hides e when fade and correct", async () => {
+test("reveal shows key, why, rebuttal and title; e shows on a faded right card too (spec learning 2026-11-29 §5.4)", async () => {
 	setup();
 	const miss = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: details({}, { correct: false, rebuttal: "Heap ignores order.", fade: true }) } }));
 	try {
@@ -125,7 +125,7 @@ test("reveal shows key, why, rebuttal and title, and hides e when fade and corre
 	} finally { await miss.done(); }
 	const hit = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: details({}, { fade: true }) } }));
 	try {
-		assert.doesNotMatch(hit.host.textContent!, /explain/);
+		assert.match(hit.host.textContent!, /explain/);
 		assert.doesNotMatch(hit.host.textContent!, /similar/);
 	} finally { await hit.done(); }
 });

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReviewReveal } from "@/components/review-reveal";
-import { ConfidenceControl, FooterKeys, Key, Notice } from "@/components/kit";
+import { ConfidenceControl, FooterKeys, Key, Notice, RevealFooter, useRevealKeys } from "@/components/kit";
 import { ROLE } from "@/lib/type-roles";
 import { cn } from "@/lib/utils";
-import { GLOSSARY, JUDGE_OUT, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, dockKey, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
+import { GLOSSARY, JUDGE_OUT, revealKeys, CONFIDENCE_STOPS, DEFAULT_CONFIDENCE_INDEX, dockKey, flashReveal, handoffOf, enterSwitchesOf, isTypingSurface, switchOf, type FlashItem, type FlashResultDetails, type TodayBlock } from "@/src/core";
 import { CONCEPTS_ENABLED, ReviewHandoff } from "@/components/review-progress";
 
 export interface FlashDockProps {
@@ -351,7 +351,6 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 	const [error, setError] = useState("");
 	const [noteOpen, setNoteOpen] = useState(false);
 	const hasNote = !!answer?.correct && !!details.note;
-	const hideExplain = !!answer?.fade && !!answer?.correct;
 	const miss = !!answer && !answer.correct;
 	const handoff = !!review && !!today && handoffOf(today, conceptsEnabled) !== null;
 	// k asks for more problems once the plan is reached; before that Enter already does.
@@ -372,29 +371,22 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 		setNoting(false);
 	};
 
-	const fns = useRef({ onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote, onSwitch, sw: !!sw, enterSwitch });
-	fns.current = { onNext, onAsk, onEnd, onHandoff, hideExplain, miss, noting, handoff, pastPlan, hasNote, onSwitch, sw: !!sw, enterSwitch };
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			const k = dockKey(e);
-			if (k === null) return;
-			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
-			const f = fns.current;
-			if (k === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.enterSwitch && f.onSwitch ? f.onSwitch : f.onNext)();
-			else if (k === "k" && f.pastPlan) f.onNext();
-			else if (k === "d" && f.sw && f.onSwitch) f.onSwitch();
-			else if (k === "e" && !f.hideExplain) f.onAsk("explain");
-			else if (k === "s" && f.miss) f.onAsk("similar");
-			else if (k === "c") f.onAsk("code");
-			else if (k === "b") setNoting(true);
-			else if (k === "n" && f.hasNote) setNoteOpen((v) => !v);
-			else if (k === "q") f.onEnd();
-			else return;
-			e.preventDefault();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, []);
+	const keys = revealKeys(
+		"problems",
+		{ handoff, enterSwitch, pastPlan, miss, graded: true, grading: false, retryable: false, flagged, hasNote, sw },
+		{
+			next: onNext,
+			handoff: onHandoff,
+			switchDeck: onSwitch,
+			explain: () => onAsk("explain"),
+			similar: () => onAsk("similar"),
+			code: () => onAsk("code"),
+			flag: () => setNoting(true),
+			note: () => setNoteOpen((v) => !v),
+			stop: onEnd,
+		},
+	);
+	useRevealKeys(keys);
 
 	if (!answer) return null;
 	const revealModel = flashReveal(details);
@@ -420,24 +412,7 @@ function Reveal({ chatId, revealed, onNext, onAsk, onEnd, review, today, concept
 			{error && <Notice level="error" text={error} />}
 			{handoff && today && <ReviewHandoff today={today} conceptsEnabled={conceptsEnabled} />}
 			{loadingNext && <p data-testid="flash-next-status" className="font-ui text-xs text-muted-foreground">Loading next…</p>}
-			<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="flash-footer">
-				<FooterKeys
-					keys={[
-						{ k: "Enter", label: "next", show: !handoff },
-						{ k: "e", label: "explain", show: !hideExplain },
-						{ k: "s", label: "similar", show: miss },
-						{ k: "c", label: "code" },
-						{ k: "b", label: flagged ? "flagged" : "flag" },
-						{ k: "n", label: "note", show: hasNote },
-					]}
-				/>
-				{sw && (
-					<button type="button" data-testid="flash-switch" onClick={onSwitch} className="hover:text-foreground">
-						<Key k="d" /> {sw.name} · {sw.left} left
-					</button>
-				)}
-				{!handoff && <FooterKeys keys={[{ k: "q", label: "stop" }]} />}
-			</div>
+			<RevealFooter keys={keys} testId="flash-footer" switchTestId="flash-switch" />
 		</div>
 	);
 }

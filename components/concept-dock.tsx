@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ReviewReveal } from "@/components/review-reveal";
 import { ItemQuestion } from "@/components/item-question";
-import { ConfidenceControl, FooterKeys, Key, Notice } from "@/components/kit";
+import { ConfidenceControl, FooterKeys, Key, Notice, RevealFooter, useRevealKeys } from "@/components/kit";
 import { ROLE, resultColor } from "@/lib/type-roles";
 import {
 	CONFIDENCE_STOPS,
@@ -15,6 +15,7 @@ import {
 	conceptsHandoffOf,
 	dockKey,
 	isTypingSurface,
+	revealKeys,
 	switchOf,
 	type ConceptPose,
 	type ConceptResultDetails,
@@ -42,6 +43,8 @@ export interface ConceptDockProps {
 	today?: TodayBlock | null;
 	/** Enter at the end-of-plan line: finish the Review. */
 	onHandoff?(): void;
+	/** `e`: step out of the deck to talk about this card (spec learning 2026-11-29). */
+	onExplain?(): void;
 	/** `d`: serve a card of the other deck. */
 	onSwitch?(): void;
 	conceptsEnabled?: boolean;
@@ -261,7 +264,7 @@ function PendingConcept({ chatId, pending, onEnd, onToday }: ConceptDockProps & 
 	);
 }
 
-function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today, onHandoff, onSwitch, conceptsEnabled = CONCEPTS_ENABLED }: ConceptDockProps & { revealed: NonNullable<ConceptDockProps["revealed"]> }) {
+function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today, onHandoff, onSwitch, onExplain, conceptsEnabled = CONCEPTS_ENABLED }: ConceptDockProps & { revealed: NonNullable<ConceptDockProps["revealed"]> }) {
 	const { toolCallId, details } = revealed;
 	const g = details.graded;
 	const [flagging, setFlagging] = useState(false);
@@ -296,37 +299,37 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 		setFlagging(false);
 	};
 
-	const fns = useRef({ onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw, grading });
-	fns.current = { onNext, onEnd, onHandoff, handoff: !!handoff, pastPlan, retryable, graded: !!g, retry, hasNote, flagging, flag, flagged, onSwitch, sw: !!sw, grading };
+	const keys = revealKeys(
+		"concepts",
+		{ handoff: !!handoff, enterSwitch: false, pastPlan, miss: false, graded: !!g, grading, retryable, flagged, hasNote, sw },
+		{
+			next: onNext,
+			handoff: onHandoff,
+			switchDeck: onSwitch,
+			explain: onExplain,
+			retry: () => void retry(),
+			flag: () => setFlagging(true),
+			note: () => setNoteOpen((v) => !v),
+			stop: onEnd,
+		},
+	);
+	useRevealKeys(keys, { blocked: flagging });
+	// The flag reasons are a layer of their own: Escape closes it, 1-4 pick a reason.
+	const flagRef = useRef(flag);
+	flagRef.current = flag;
 	useEffect(() => {
+		if (!flagging) return;
 		const onKey = (e: KeyboardEvent) => {
 			const k = dockKey(e);
-			if (k === null) return;
-			if (e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
-			const f = fns.current;
-			if (f.flagging) {
-				if (k === "Escape") setFlagging(false);
-				else if (/^[1-4]$/.test(k)) void f.flag(FLAG_REASONS[Number(k) - 1]!.reason);
-				else return;
-				e.preventDefault();
-				return;
-			}
-			if (k === "Enter" && f.grading) return;
-			// Retry and the flag reasons take their own Enter; every other focused control moves on.
-			if (k === "Enter" && (e.target as Element | null)?.closest?.("[data-own-enter]")) return;
-			if (k === "Enter") (f.handoff && f.onHandoff ? f.onHandoff : f.onNext)();
-			else if (k === "k" && f.pastPlan) f.onNext();
-			else if (k === "d" && f.sw && f.onSwitch) f.onSwitch();
-			else if (k === "r" && f.retryable) void f.retry();
-			else if (k === "b" && f.graded && !f.flagged) setFlagging(true);
-			else if (k === "n" && f.hasNote) setNoteOpen((v) => !v);
-			else if (k === "q") f.onEnd();
+			if (k === null || e.metaKey || e.ctrlKey || e.altKey || isTypingSurface(e)) return;
+			if (k === "Escape") setFlagging(false);
+			else if (/^[1-4]$/.test(k)) void flagRef.current(FLAG_REASONS[Number(k) - 1]!.reason);
 			else return;
 			e.preventDefault();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, []);
+	}, [flagging]);
 
 	if (!g) {
 		return (
@@ -345,9 +348,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 					)}
 				</div>
 				{error && <Notice level="error" text={error} />}
-				<div data-testid="concept-footer">
-					<FooterKeys keys={[{ k: "r", label: "retry", show: retryable }, { k: "Enter", label: "next", show: !grading }, { k: "q", label: "stop" }]} />
-				</div>
+				<RevealFooter keys={keys} testId="concept-footer" switchTestId="concept-switch" />
 			</div>
 		);
 	}
@@ -383,15 +384,7 @@ function ConceptReveal({ chatId, revealed, onNext, onEnd, onToday, review, today
 					</div>
 				</div>
 			)}
-			<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 font-ui text-xs text-muted-foreground" data-testid="concept-footer">
-				<FooterKeys keys={[{ k: "Enter", label: "next", show: !handoff }, { k: "b", label: flagged ? "flagged" : "flag" }, { k: "n", label: "note", show: hasNote }]} />
-				{sw && (
-					<button type="button" data-testid="concept-switch" onClick={onSwitch} className="hover:text-foreground">
-						<Key k="d" /> {sw.name} · {sw.left} left
-					</button>
-				)}
-				{!handoff && <FooterKeys keys={[{ k: "q", label: "stop" }]} />}
-			</div>
+			<RevealFooter keys={keys} testId="concept-footer" switchTestId="concept-switch" />
 		</div>
 	);
 }

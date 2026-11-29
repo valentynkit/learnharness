@@ -476,3 +476,31 @@ test("b on a Ukrainian layout (и on KeyB) opens the flag reasons", async () => 
 		assert.ok(host.querySelector('[data-testid="flag-reasons"]'));
 	} finally { await done(); }
 });
+
+// Step out and back (spec learning 2026-11-29 §5.4): e on a graded concept card.
+test("e on a graded concept card steps out; the footer lists it", async () => {
+	setup();
+	let explained = 0;
+	const { host, done } = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded() }, onExplain: () => explained++ }));
+	try {
+		assert.match(host.querySelector('[data-testid="concept-footer"]')!.textContent!, /e\s*explain/);
+		await key("e");
+		assert.equal(explained, 1);
+	} finally { await done(); }
+});
+
+test("e does nothing while the card is ungraded or the flag reasons are open", async () => {
+	setup();
+	let explained = 0;
+	const ungraded = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded({ graded: undefined, failures: 1 }) }, onExplain: () => explained++ }));
+	try {
+		assert.doesNotMatch(ungraded.host.textContent!, /explain/);
+		await key("e");
+	} finally { await ungraded.done(); }
+	const flagging = await mount(dock({ pending: null, revealed: { toolCallId: ID, details: graded() }, onExplain: () => explained++ }));
+	try {
+		await key("b");
+		await key("e");
+	} finally { await flagging.done(); }
+	assert.equal(explained, 0);
+});
