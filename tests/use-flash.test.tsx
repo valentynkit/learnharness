@@ -101,7 +101,7 @@ test("a confident miss answered in this mount is probed once", async () => {
 	try {
 		await h.render([pose, result()]);
 		await h.render([pose, result()]);
-		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "confident-error" }]);
+		assert.deepEqual(h.sent, [{ type: "card-context", deck: "problems", toolCallId: callId, ask: "confident-error" }]);
 	} finally { await h.done(); }
 });
 
@@ -141,7 +141,7 @@ test("ask sends the context for the revealed card, and is a no-op while busy", a
 		assert.deepEqual(h.sent, []);
 		await h.render([pose, result({ conf: 50 })], false);
 		await act(async () => { h.api.ask("explain"); });
-		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "explain" }]);
+		assert.deepEqual(h.sent, [{ type: "card-context", deck: "problems", toolCallId: callId, ask: "explain" }]);
 	} finally { await h.done(); }
 });
 
@@ -152,7 +152,7 @@ test("ask code posts the code action first, then sends the context", async () =>
 		await act(async () => { h.api.ask("code"); });
 		await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 		assert.deepEqual(h.posts, [{ chatId: "c1", action: "code", toolCallId: callId }]);
-		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "code" }]);
+		assert.deepEqual(h.sent, [{ type: "card-context", deck: "problems", toolCallId: callId, ask: "code" }]);
 	} finally { await h.done(); }
 });
 
@@ -208,7 +208,7 @@ test("the confident-error probe waits for an action in flight", async () => {
 		assert.deepEqual(h.sent, []);
 		release();
 		await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
-		assert.deepEqual(h.sent, [{ type: "flash-context", toolCallId: callId, ask: "confident-error" }]);
+		assert.deepEqual(h.sent, [{ type: "card-context", deck: "problems", toolCallId: callId, ask: "confident-error" }]);
 	} finally { await h.done(); }
 });
 

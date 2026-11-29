@@ -467,6 +467,7 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			});
 			return;
 		case "flash-context":
+		case "card-context":
 			// Model-only text; the answered card is the face.
 			return;
 		case "compaction": {

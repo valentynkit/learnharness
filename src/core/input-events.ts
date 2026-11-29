@@ -29,8 +29,10 @@
  */
 
 import type { QuestionAnswerData } from "./question-core.ts";
-import { newFlashContextMarker, type FlashResultDetails } from "./flash.ts";
-import { FLASH_TOOL, type LhMessage } from "./native-messages.ts";
+import type { FlashResultDetails } from "./flash.ts";
+import { CARD_ASKS, CARD_DECKS, CONCEPT_ASKS, newCardContextMarker, type CardAsk, type CardDeck } from "./card-context.ts";
+import type { ConceptResultDetails } from "./concept.ts";
+import { CONCEPT_TOOL, FLASH_TOOL, type LhMessage } from "./native-messages.ts";
 import {
 	activeProblemOf,
 	concludedByDismissalPair,
@@ -65,12 +67,9 @@ export type ChatInput =
 	 *  chip or Enter on an empty composer. Practice sessions only, and
 	 *  only with nothing active (mid-problem input rides the dock). */
 	| { type: "next" }
-	/** A flash card's ask after reveal: the server builds the marker from the
-	 *  stored result, so no card text rides the input. */
-	| { type: "flash-context"; toolCallId: string; ask: FlashAsk };
-
-const FLASH_ASKS = ["explain", "similar", "confident-error", "code"] as const;
-type FlashAsk = (typeof FLASH_ASKS)[number];
+	/** He steps out of a revealed card (spec learning 2026-11-29): the server builds
+	 *  the marker from the stored result, so no card text rides the input. */
+	| { type: "card-context"; deck: CardDeck; toolCallId: string; ask: CardAsk };
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
  *  Wave C (2026-09-26): the idle wake carries EVERY queued marker as its
@@ -205,13 +204,19 @@ export function parseChatInput(input: unknown): ChatInput {
 		case "next":
 			return { type: "next" };
 		case "flash-context":
+		case "card-context": {
+			// `flash-context` is the pre-2026-11-29 spelling, problems only.
+			const deck = i.type === "flash-context" ? "problems" : i.deck;
+			if (!CARD_DECKS.includes(deck as CardDeck)) throw new ChatInputError("card-context input requires deck problems or concepts");
 			if (typeof i.toolCallId !== "string" || i.toolCallId.length === 0) {
-				throw new ChatInputError("flash-context input requires toolCallId");
+				throw new ChatInputError("card-context input requires toolCallId");
 			}
-			if (!FLASH_ASKS.includes(i.ask as FlashAsk)) {
-				throw new ChatInputError("flash-context input requires ask explain, similar, confident-error or code");
+			const asks = deck === "concepts" ? CONCEPT_ASKS : CARD_ASKS;
+			if (!asks.includes(i.ask as CardAsk)) {
+				throw new ChatInputError(`card-context input requires ask ${asks.join(", ")}`);
 			}
-			return { type: "flash-context", toolCallId: i.toolCallId, ask: i.ask as FlashAsk };
+			return { type: "card-context", deck: deck as CardDeck, toolCallId: i.toolCallId, ask: i.ask as CardAsk };
+		}
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -268,15 +273,18 @@ export function inputAppends(
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
 		}
-		case "flash-context": {
-			const result = record.messages.find(
-				(m) => m.role === "toolResult" && m.toolName === FLASH_TOOL && m.toolCallId === input.toolCallId,
-			);
-			const details = (result as { details?: unknown } | undefined)?.details as FlashResultDetails | undefined;
-			if (!details?.answer || details.ended) {
-				throw new ChatInputError("flash-context input targets no answered flash card");
+		case "card-context": {
+			const tool = input.deck === "problems" ? FLASH_TOOL : CONCEPT_TOOL;
+			const result = record.messages.find((m) => m.role === "toolResult" && m.toolName === tool && m.toolCallId === input.toolCallId);
+			const details = (result as { details?: unknown } | undefined)?.details;
+			if (input.deck === "problems") {
+				const d = details as FlashResultDetails | undefined;
+				if (!d?.answer || d.ended) throw new ChatInputError("card-context input targets no answered flash card");
+				return [newCardContextMarker("problems", d, input.ask)];
 			}
-			return [newFlashContextMarker(details, input.ask)];
+			const d = details as ConceptResultDetails | undefined;
+			if (!d?.graded || d.ended) throw new ChatInputError("card-context input targets no graded concept card");
+			return [newCardContextMarker("concepts", d, input.ask)];
 		}
 	}
 }

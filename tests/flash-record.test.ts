@@ -8,7 +8,7 @@ import {
 	flashDeckOpen,
 	flashRunStats,
 	needsContinuation,
-	newFlashContextMarker,
+	newCardContextMarker,
 	newFlashEndMarker,
 	newFlashPose,
 	newFlashResult,
@@ -68,7 +68,7 @@ describe("flash record", () => {
 	it("the model never sees the deck", () => {
 		const pose = newFlashPose(item());
 		const pending = newFlashPose(item("tok2"));
-		const msgs = [user("hi"), pose, newFlashResult(callIdOf(pose), details()), newFlashEndMarker(1, 1), newFlashContextMarker(details(), "explain"), pending];
+		const msgs = [user("hi"), pose, newFlashResult(callIdOf(pose), details()), newFlashEndMarker(1, 1), newCardContextMarker("problems", details(), "explain"), pending];
 		const out = toLlmMessages(msgs);
 		assert.equal(out.length, 2);
 		assert.equal(out[0]!.role, "user");
@@ -106,7 +106,7 @@ describe("flash record", () => {
 	});
 
 	it("flash-context counts as learner input and the pose keeps the inherited cause", () => {
-		const ctx = newFlashContextMarker(details(), "similar");
+		const ctx = newCardContextMarker("problems", details(), "similar");
 		assert.equal(nativeInputCause(ctx as never, []), "learner");
 		assert.equal(nativeInputCause(newFlashEndMarker(1, 1) as never, []), "neutral");
 		const pose = newFlashPose(item());
@@ -157,7 +157,7 @@ describe("flash-context input", () => {
 	it("parses and appends one marker", () => {
 		const { id, messages } = answered();
 		const input = parseChatInput({ type: "flash-context", toolCallId: id, ask: "explain" });
-		assert.deepEqual(input, { type: "flash-context", toolCallId: id, ask: "explain" });
+		assert.deepEqual(input, { type: "card-context", deck: "problems", toolCallId: id, ask: "explain" });
 		const out = inputAppends({ messages, kind: "practice" }, input);
 		assert.equal(out.length, 1);
 		assert.equal(nativeInputCause(out[0]!, messages), "learner");
@@ -170,12 +170,12 @@ describe("flash-context input", () => {
 		assert.throws(() => inputAppends({ messages }, input), ChatInputError);
 		const ended = answered({ ...details(), ended: true } as FlashResultDetails);
 		assert.throws(
-			() => inputAppends({ messages: ended.messages }, { type: "flash-context", toolCallId: ended.id, ask: "similar" }),
+			() => inputAppends({ messages: ended.messages }, { type: "card-context", deck: "problems", toolCallId: ended.id, ask: "similar" }),
 			ChatInputError,
 		);
 		const noAnswer = answered({ ...details(), answer: undefined });
 		assert.throws(
-			() => inputAppends({ messages: noAnswer.messages }, { type: "flash-context", toolCallId: noAnswer.id, ask: "explain" }),
+			() => inputAppends({ messages: noAnswer.messages }, { type: "card-context", deck: "problems", toolCallId: noAnswer.id, ask: "explain" }),
 			ChatInputError,
 		);
 		assert.ok(id);
@@ -185,13 +185,13 @@ describe("flash-context input", () => {
 		const it_ = item("lc.car-fleet:recognize:0:0000abcd");
 		const withCode = { ...details(it_), code: { crate: "stack/car_fleet", source: "pub fn car_fleet() {}", truncated: false } };
 		const input = parseChatInput({ type: "flash-context", toolCallId: "x", ask: "code" });
-		assert.deepEqual(input, { type: "flash-context", toolCallId: "x", ask: "code" });
-		const text = newFlashContextMarker(withCode, "code").content as string;
+		assert.deepEqual(input, { type: "card-context", deck: "problems", toolCallId: "x", ask: "code" });
+		const text = newCardContextMarker("problems", withCode, "code").content as string;
 		assert.match(text, /^Problem: lc\.car-fleet$/m);
 		assert.match(text, /His crate stack\/car_fleet, src\/lib\.rs/);
 		assert.ok(text.includes("pub fn car_fleet() {}"));
 		assert.match(text, /He asks to see the code for this card\./);
-		const none = newFlashContextMarker(details(it_), "code").content as string;
+		const none = newCardContextMarker("problems", details(it_), "code").content as string;
 		assert.match(none, /No crate source was found/);
 	});
 

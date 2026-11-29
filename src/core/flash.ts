@@ -106,50 +106,6 @@ export function newFlashResult(toolCallId: string, details: FlashResultDetails):
 	};
 }
 
-const ASK_LINES = {
-	explain: "He asks you to explain this card.",
-	similar: "He asks for a similar problem.",
-	"confident-error": "He was confident and wrong on this card; probe why.",
-	code: "He asks to see the code for this card.",
-} as const;
-
-export function newFlashContextMarker(details: FlashResultDetails, ask: keyof typeof ASK_LINES): LhMarkerMessage {
-	const { item, answer } = details;
-	const lines = [`Flash card: ${item.gist}`, `Phrasing: ${item.phrasing}`];
-	if (item.options.length > 0) lines.push("Options:", ...item.options.map((o) => `${o.n}. ${o.text}`));
-	if (answer) {
-		lines.push(`Key: ${answer.key.join("; ")}`, `Why: ${answer.why}`);
-		if (answer.rebuttal) lines.push(`Rebuttal: ${answer.rebuttal}`);
-	}
-	lines.push(
-		details.dontKnow ? "He said he did not know." : details.picks.length > 0 ? `His picks: ${details.picks.join(", ")}` : "He picked nothing.",
-	);
-	if (details.said) lines.push(`He said: ${details.said}`);
-	if (details.recall) lines.push(`His recall: ${details.recall}`);
-	if (details.recallWhy) lines.push(`Recall verdict: ${details.recallWhy}`);
-	lines.push(`Confidence: ${details.conf}`);
-	if (details.confRecall !== undefined) lines.push(`Recall confidence: ${details.confRecall}`);
-	lines.push(`Seconds: ${details.secs}`);
-	if (ask === "code") {
-		// Tokens are <problem id>:<tell>:<n>:<seed>.
-		lines.push(`Problem: ${item.token.split(":")[0]}`);
-		const code = details.code;
-		if (code) {
-			lines.push(`His crate ${code.crate}, src/lib.rs (his tests pass on it)${code.truncated ? ", cut at the size limit" : ""}:`, "```rust", code.source, "```");
-		} else lines.push("No crate source was found for this card.");
-	}
-	lines.push(ASK_LINES[ask]);
-	return {
-		id: newMessageId(),
-		role: "custom",
-		customType: "flash-context",
-		content: lines.join("\n"),
-		display: false,
-		details: { ask },
-		timestamp: Date.now(),
-	};
-}
-
 /** `notice` replaces the closing hint (a paused Concepts deck says why). */
 export function newFlashEndMarker(items: number, minutes: number, review?: ReviewSummary, notice?: string): LhMarkerMessage {
 	return {

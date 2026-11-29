@@ -126,7 +126,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 		if (inflight.current) return; // release re-runs this effect
 		probed.current.add(revealedId);
 		inflight.current = true;
-		void Promise.resolve(sendRef.current({ type: "flash-context", toolCallId: revealedId, ask: "confident-error" }))
+		void Promise.resolve(sendRef.current({ type: "card-context", deck: "problems", toolCallId: revealedId, ask: "confident-error" }))
 			.then((accepted) => {
 				// A refused send (a turn was running) is tried once more; the next release re-runs the effect.
 				if (accepted === false && !retried.current.has(revealedId)) {
@@ -213,7 +213,7 @@ export function useFlash(opts: { chatId: string; practice: boolean; nativeMessag
 			const toolCallId = revealed.toolCallId;
 			// `code` first saves his crate source on the result, so the context carries it.
 			const ready = ask === "code" ? call({ chatId, action: "code", toolCallId }) : Promise.resolve(null);
-			void ready.then(() => send({ type: "flash-context", toolCallId, ask })).finally(release);
+			void ready.then(() => send({ type: "card-context", deck: "problems", toolCallId, ask })).finally(release);
 		},
 		intercept,
 	};

@@ -48,7 +48,6 @@ export {
 	flashRunStats,
 	isFlashPose,
 	JUDGE_OUT,
-	newFlashContextMarker,
 	newFlashEndMarker,
 	newFlashPose,
 	newFlashResult,
@@ -127,6 +126,7 @@ export * from "./glossary.ts";
 export * from "./quiz-run.ts";
 export * from "./resume.ts";
 export * from "./reveal-keys.ts";
+export * from "./card-context.ts";
 export * from "./eyebrow.ts";
 export * from "./chat-title.ts";
 export * from "./learn-end.ts";
