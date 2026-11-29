@@ -30,6 +30,18 @@ export const GLOSSARY = {
 	yourWords: "Your words",
 	retry: "Retry",
 	hint: "Hint",
+	explain: "explain",
+	back: "↵ on empty to go back",
+} as const;
+
+/** The way back after he steps out of a deck or quiz (spec learning 2026-11-29 step out and back §5.1). */
+export const NEXT = {
+	problemCards: "Next problem card",
+	conceptCards: "Next concept card",
+	quiz: "Next quiz item",
+	practice: "Next problem",
+	startConcepts: "Start concept cards",
+	finishReview: "Finish review",
 } as const;
 
 export const VERDICT: Record<"right" | "partly" | "missed" | "dontKnow" | "guess", { word: string; tone: ResultTone }> = {
