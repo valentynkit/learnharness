@@ -33,6 +33,7 @@ export const GLOSSARY = {
 	explain: "explain",
 	onEmpty: "↵ on empty",
 	back: "↵ on empty to go back",
+	wrongIdea: "wrong idea",
 } as const;
 
 /** The way back after he steps out of a deck or quiz (spec learning 2026-11-29 step out and back §5.1). */

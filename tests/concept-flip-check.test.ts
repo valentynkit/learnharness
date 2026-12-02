@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { differingPoints, eligibleEvents, point0ByModel, tally, verdict, type ReviewEvent } from "../scripts/concept-flip-check.ts";
 
 const rev = (t: string, over: Partial<ReviewEvent> = {}): ReviewEvent => ({
-	kind: "review", t, concept: "c.a", iid: `i-${t}`, answer: "x", grader: "app:sonnet:g5", points: [{ point: "p", hit: true }], ...over,
+	kind: "review", t, concept: "c.a", iid: `i-${t}`, answer: "x", grader: "app:sonnet:g6", points: [{ point: "p", hit: true }], ...over,
 });
 
 test("eligibleEvents keeps model-graded reviews, drops script, surrender, voided, no iid", () => {
@@ -36,7 +36,7 @@ test("verdict switches above 10 percent", () => {
 });
 
 test("eligibleEvents keeps only reviews graded by the current prompt version", () => {
-	const events = [rev("2026-11-28T10:00:00+02:00", { grader: "app:sonnet:g4" }), rev("2026-11-28T11:00:00+02:00", { grader: "app:sonnet:g5" })];
+	const events = [rev("2026-11-28T10:00:00+02:00", { grader: "app:sonnet:g4" }), rev("2026-11-28T11:00:00+02:00", { grader: "app:sonnet:g6" })];
 	assert.deepEqual(eligibleEvents(events, 20).map((e) => e.t), ["2026-11-28T11:00:00+02:00"]);
 });
 
@@ -58,5 +58,5 @@ test("a predict point 0 the model decided is compared; a script-decided one is n
 });
 
 test("eligibleEvents keeps a +m0 review", () => {
-	assert.equal(eligibleEvents([rev("2026-11-28T10:00:00+02:00", { grader: "app:sonnet:g5+m0" })], 5).length, 1);
+	assert.equal(eligibleEvents([rev("2026-11-28T10:00:00+02:00", { grader: "app:sonnet:g6+m0" })], 5).length, 1);
 });

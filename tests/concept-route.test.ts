@@ -108,7 +108,7 @@ function engine() {
 			assert.equal(system, GRADE_ITEM_SYSTEM_PROMPT, "the only model call is the item grade");
 			calls.grade++;
 			if (engineFails.grade) return failing();
-			return reply(JSON.stringify({ points: hits.map((hit) => ({ hit, note: "n" })), trap, class: trap || hits.some((h) => !h) ? missClass : null, feedback: "Right: the smaller wall caps the area." }));
+			return reply(JSON.stringify({ points: hits.map((hit) => ({ hit, note: "n" })), trap, said: trap ? "move the smaller wall" : null, class: trap || hits.some((h) => !h) ? missClass : null, feedback: "Right: the smaller wall caps the area." }));
 		},
 	} as never;
 }
@@ -246,7 +246,7 @@ describe("/api/concepts", () => {
 		assert.equal(calls.grade, 1);
 		const line = gradeLine();
 		assert.match(line, /--outcome solved_with_hints/);
-		assert.match(line, /--grader app:sonnet:g5/);
+		assert.match(line, /--grader app:sonnet:g6/);
 		assert.match(line, /--miss=structural: min picks the smaller/);
 	});
 
@@ -281,16 +281,16 @@ describe("/api/concepts", () => {
 		let line = gradeLine();
 		assert.match(line, /--outcome solved /);
 		assert.match(line, /"point":"\[5,4,2\]","hit":true,"note":"model: n"/);
-		assert.match(line, /--grader app:sonnet:g5 /);
+		assert.match(line, /--grader app:sonnet:g6 /);
 		const w = await start(PREDICT);
 		await answer(w.id, w.first.toolCallId, { answer: "It prints the minimum value" });
 		line = argv().filter((l) => l.startsWith("grade a.one")).at(-1)!;
-		assert.match(line, /--grader app:sonnet:g5\+m0 /);
+		assert.match(line, /--grader app:sonnet:g6\+m0 /);
 		assert.match(line, /"point":"3","hit":true,"note":"model: n"/);
 		const y = await start(PREDICT);
 		await answer(y.id, y.first.toolCallId, { answer: "3 because min" });
 		line = argv().filter((l) => l.startsWith("grade a.one")).at(-1)!;
-		assert.match(line, /--grader app:sonnet:g5 /);
+		assert.match(line, /--grader app:sonnet:g6 /);
 		assert.match(line, /"point":"3","hit":true,"note":"n"/);
 	});
 
@@ -341,7 +341,7 @@ describe("/api/concepts", () => {
 		const line = gradeLine();
 		assert.match(line, /--json --outcome solved --hints 0 --conf 50 --secs 40 --cue near --mode recall/);
 		assert.match(line, /--probe=Which wall moves for a\.one-1/);
-		assert.match(line, /--grader app:sonnet:g5/);
+		assert.match(line, /--grader app:sonnet:g6/);
 		assert.match(line, /--iid a\.one-1 --format explain/);
 		assert.match(line, /--answer=--starts with a dash/);
 		assert.match(line, /--feedback=Right/);

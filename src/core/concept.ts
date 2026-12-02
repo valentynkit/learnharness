@@ -56,6 +56,8 @@ export interface ConceptGraded {
 	title: string;
 	/** Per required point, hit or missed (v2). */
 	points?: ConceptPoint[];
+	/** The known wrong idea he stated, which made the answer wrong (v2). */
+	trap?: string;
 	modelAnswer?: string;
 	why?: string;
 	hisWords?: string | null;

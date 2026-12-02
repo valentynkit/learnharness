@@ -58,7 +58,7 @@ export function ReviewReveal({ model, now = new Date(), noteOpen, onToggleNote }
 					)}
 				</dl>
 			)}
-			{model.points?.length ? <RequiredPoints points={model.points} /> : null}
+			{model.points?.length ? <RequiredPoints points={model.points} trap={model.trap} /> : null}
 			{model.modelAnswer && (
 				<div data-testid="reveal-model-answer" className="flex flex-col gap-1">
 					<div className={ROLE.label}>{GLOSSARY.modelAnswer}</div>

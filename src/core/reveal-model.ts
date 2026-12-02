@@ -22,6 +22,8 @@ export interface RevealModel {
 	note?: string;
 	/** Stored items (v2): the required points with hit or missed, then the model answer. */
 	points?: { point: string; hit: boolean; note: string }[];
+	/** v2: the wrong idea he stated, shown so a wrong verdict with points hit has its reason on screen. */
+	trap?: string;
 	modelAnswer?: string;
 	/** v2: the key and why, folded; replaces the v1 whole idea. */
 	keyWhy?: { key: string; why: string };
@@ -42,6 +44,7 @@ export function conceptReveal(d: ConceptResultDetails): RevealModel | null {
 			title: g.title,
 			rows: [],
 			points: g.points ?? [],
+			...(g.trap ? { trap: g.trap } : {}),
 			...(g.modelAnswer ? { modelAnswer: g.modelAnswer } : {}),
 			answer: d.surrendered ? GLOSSARY.dontKnow : d.answer || undefined,
 			...(g.feedback && !d.surrendered ? { onYourAnswer: g.feedback } : {}),

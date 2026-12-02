@@ -269,6 +269,8 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 	let points: PointGrade[] = [];
 	/** What the reveal lists; a surrender sends no points to the CLI but still shows what was missed. */
 	let shownPoints: PointGrade[] | null = null;
+	/** The wrong idea the grader found in his answer, for the reveal. */
+	let trapStated: string | null = null;
 	if (d.surrendered) {
 		outcome = "surrendered";
 		grader = SURRENDER_GRADER;
@@ -293,6 +295,7 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 			if (!g) return fail();
 			points = g.points;
 			trap = g.trap;
+			trapStated = g.trap;
 			cls = g.missClass;
 			feedback = g.feedback;
 			// The script's yes stands; when it says no or is undecided, the model decides the exact value, and the record says so.
@@ -335,6 +338,7 @@ async function gradeStored(chatId: string, toolCallId: string): Promise<GradeRun
 		key: ctx.key,
 		title: ctx.title,
 		...((shownPoints ?? points).length ? { points: shownPoints ?? points } : {}),
+		...(trapStated ? { trap: trapStated } : {}),
 		modelAnswer: item.answer,
 		why: ctx.why,
 		hisWords: ctx.hisWords,

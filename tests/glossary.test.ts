@@ -11,7 +11,7 @@ describe("glossary", () => {
 			onYourAnswer: "On your answer", note: "Note", requiredPoints: "Required points", give: "Give", confidence: "Confidence",
 			details: "Details", submit: "submit", newline: "newline", submitAnswer: "Submit answer", problemDismissed: "Problem dismissed.",
 			skipped: "skipped", miss: "Miss", askedAbout: "Asked about", whyNot: "Why not", yourWords: "Your words", retry: "Retry", hint: "Hint",
-			explain: "explain", onEmpty: "↵ on empty", back: "↵ on empty to go back",
+			explain: "explain", onEmpty: "↵ on empty", back: "↵ on empty to go back", wrongIdea: "wrong idea",
 		});
 	});
 	it("pins the way-back labels (spec learning 2026-11-29 step out and back §5.1)", () => {

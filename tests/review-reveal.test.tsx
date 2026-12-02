@@ -128,3 +128,23 @@ describe("header counts and line colors", async () => {
 		assert.match(html, />✓ Good</);
 	});
 });
+
+describe("a stated wrong idea on the reveal", () => {
+	const v2 = { pose: { id: "algo.inv", probe: "p", iid: "algo.inv-1" } as never, answer: "load factor fixes it", conf: 90, secs: 5, hints: 0 as const, failures: 0 };
+	const points = [{ point: "names the base case", hit: true, note: "" }];
+	it("carries the trap that made the answer wrong", () => {
+		const m = conceptReveal({ ...v2, graded: { ...graded, outcome: "wrong", rating: 1, points, modelAnswer: "M", trap: "load factor fixes the worst case" } })!;
+		assert.equal(m.trap, "load factor fixes the worst case");
+	});
+	it("lists it under the required points as the wrong idea", () => {
+		const m = conceptReveal({ ...v2, graded: { ...graded, outcome: "wrong", rating: 1, points, modelAnswer: "M", trap: "load factor fixes the worst case" } })!;
+		const html = renderToStaticMarkup(<ReviewReveal model={m} />);
+		assert.match(html, /data-testid="reveal-trap"/);
+		assert.match(html, /✗ wrong idea<\/span>load factor fixes the worst case/);
+		assert.ok(html.indexOf("names the base case") < html.indexOf("wrong idea"));
+	});
+	it("shows no wrong-idea row without a trap", () => {
+		const m = conceptReveal({ ...v2, graded: { ...graded, outcome: "solved", rating: 3, points, modelAnswer: "M" } })!;
+		assert.doesNotMatch(renderToStaticMarkup(<ReviewReveal model={m} />), /wrong idea/);
+	});
+});
